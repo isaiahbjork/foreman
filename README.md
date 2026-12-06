@@ -146,4 +146,4 @@ recordings/           the recorded Claude run: the viewer's data, and the eval's
 test/                 policy (with a red-team list), config, driver wiring, a tampered worktree, and an end-to-end run, judge, retry, eval and replay
 ```
 
-MIT license. Built by [Isaiah Bjorklund](https://isaiahbjork.com).
+The code is MIT licensed. The Bjork Grotesk font files in `viewer/public/fonts/` are under their own license: [LICENSE-BJORK-GROTESK.md](viewer/public/fonts/LICENSE-BJORK-GROTESK.md). Built by [Isaiah Bjorklund](https://isaiahbjork.com).
