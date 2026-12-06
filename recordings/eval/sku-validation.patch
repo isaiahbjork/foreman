@@ -1,12 +1,12 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 133d699..b0a2fa1 100644
+index 133d699..8279259 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -2,6 +2,8 @@
  
  ## Unreleased
  
-+- Malformed SKUs now fail with "Invalid SKU format" instead of "Unknown SKU"; added `validateSku`.
++- Mistyped SKUs such as lowercase or a letter O instead of a zero now say "Invalid SKU format" instead of "Unknown SKU"
 +
  ## 0.4.0
  
@@ -32,42 +32,46 @@ index d709ede..dc1d7d6 100644
    return product;
 diff --git a/test/catalog.test.ts b/test/catalog.test.ts
 new file mode 100644
-index 0000000..dad1375
+index 0000000..f7ddf9e
 --- /dev/null
 +++ b/test/catalog.test.ts
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,39 @@
 +import { test } from "node:test";
 +import assert from "node:assert/strict";
 +import { findProduct, validateSku } from "../src/catalog.ts";
 +
-+test("accepts well-formed SKUs", () => {
++test("validateSku accepts well-formed SKUs", () => {
 +  assert.equal(validateSku("HW-ESP-340"), true);
 +  assert.equal(validateSku("HW-COL-1000"), true);
-+  assert.equal(validateSku("HW-MUG-001"), true);
++  assert.equal(validateSku("HW-XYZ-999"), true);
 +});
 +
-+test("rejects malformed SKUs", () => {
++test("validateSku rejects malformed SKUs", () => {
 +  assert.equal(validateSku("hw-esp-340"), false, "lowercase");
++  assert.equal(validateSku("HW-esp-340"), false, "lowercase code");
 +  assert.equal(validateSku("HW-ESP"), false, "missing size");
 +  assert.equal(validateSku("ESP-340"), false, "missing prefix");
++  assert.equal(validateSku("HW-340"), false, "missing code");
 +  assert.equal(validateSku(""), false, "empty");
 +  assert.equal(validateSku("HW-ESP-34O"), false, "letter O for zero");
 +  assert.equal(validateSku(" HW-ESP-340"), false, "leading space");
 +  assert.equal(validateSku("HW-ESP-340 "), false, "trailing space");
 +  assert.equal(validateSku("HW-ESP-10000"), false, "five-digit size");
 +  assert.equal(validateSku("HW-ESP-34"), false, "two-digit size");
++  assert.equal(validateSku("XX-ESP-340"), false, "other prefix");
 +});
 +
-+test("findProduct returns known products", () => {
++test("findProduct returns a catalog product", () => {
 +  assert.equal(findProduct("HW-ESP-340").name, "Hearthwood Espresso");
 +});
 +
 +test("findProduct throws Invalid SKU format for malformed SKUs", () => {
-+  assert.throws(() => findProduct("HW-ESP-34O"), /^Error: Invalid SKU format: HW-ESP-34O$/);
-+  assert.throws(() => findProduct("hw-esp-340"), /Invalid SKU format: hw-esp-340/);
-+  assert.throws(() => findProduct("HW-ESP-340 "), /Invalid SKU format/);
++  assert.throws(() => findProduct("hw-esp-340"), { message: "Invalid SKU format: hw-esp-340" });
++  assert.throws(() => findProduct("HW-ESP-34O"), { message: "Invalid SKU format: HW-ESP-34O" });
++  assert.throws(() => findProduct(" HW-ESP-340"), { message: "Invalid SKU format:  HW-ESP-340" });
++  assert.throws(() => findProduct("HW-ESP-10000"), { message: "Invalid SKU format: HW-ESP-10000" });
 +});
 +
-+test("findProduct throws Unknown SKU for well-formed but missing SKUs", () => {
-+  assert.throws(() => findProduct("HW-ZZZ-999"), /^Error: Unknown SKU: HW-ZZZ-999$/);
++test("findProduct throws Unknown SKU for well-formed SKUs not in the catalog", () => {
++  assert.throws(() => findProduct("HW-ZZZ-123"), { message: "Unknown SKU: HW-ZZZ-123" });
 +});

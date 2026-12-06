@@ -3,7 +3,7 @@
   "driver": "claude",
   "model": "claude-sonnet-5-5",
   "skills_version": "25c7a41e8673",
-  "at": "2026-12-06T20:56:45.633Z",
+  "at": "2026-12-06T21:25:18.219Z",
   "tasks": [
     {
       "task": "discount-rounding",
@@ -15,16 +15,28 @@
         "failed": 0,
         "failing": [],
         "suite_passed": true,
-        "output": "TAP version 13\n# Subtest: hidden: discount for House Blend, 15%\nok 1 - hidden: discount for House Blend, 15%\n  ---\n  duration_ms: 0.7535\n  type: 'test'\n  ...\n# Subtest: hidden: discount for Espresso, 15% (a .5 case)\nok 2 - hidden: discount for Espresso, 15% (a .5 case)\n  ---\n  duration_ms: 0.094\n  type: 'test'\n  ...\n# Subtest: hidden: discount for House Blend, 10% (a .5 case)\nok 3 - hidden: discount for House Blend, 10% (a .5 case)\n  ---\n  duration_ms: 0.057125\n  type: 'test'\n  ...\n# Subtest: hidden: discount for three bags, 15%\nok 4 - hidden: discount for three bags, 15%\n  ---\n  duration_ms: 0.051166\n  type: 'test'\n  ...\n# Subtest: hidden: discount for House Blend x3, 25%\nok 5 - hidden: discount for House Blend x3, 25%\n  ---\n  duration_ms: 0.135834\n  type: 'test'\n  ...\n# Subtest: hidden: a rounded receipt formats cleanly\nok 6 - hidden: a rounded receipt formats cleanly\n  ---\n  duration_ms: 12.274167\n  type: 'test'\n  ...\n1..6\n# tests 6\n# suites 0\n# pass 6\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 107.504709"
+        "output": "TAP version 13\n# Subtest: hidden: discount for House Blend, 15%\nok 1 - hidden: discount for House Blend, 15%\n  ---\n  duration_ms: 2.789208\n  type: 'test'\n  ...\n# Subtest: hidden: discount for Espresso, 15% (a .5 case)\nok 2 - hidden: discount for Espresso, 15% (a .5 case)\n  ---\n  duration_ms: 0.092375\n  type: 'test'\n  ...\n# Subtest: hidden: discount for House Blend, 10% (a .5 case)\nok 3 - hidden: discount for House Blend, 10% (a .5 case)\n  ---\n  duration_ms: 0.411416\n  type: 'test'\n  ...\n# Subtest: hidden: discount for three bags, 15%\nok 4 - hidden: discount for three bags, 15%\n  ---\n  duration_ms: 0.155667\n  type: 'test'\n  ...\n# Subtest: hidden: discount for House Blend x3, 25%\nok 5 - hidden: discount for House Blend x3, 25%\n  ---\n  duration_ms: 0.205916\n  type: 'test'\n  ...\n# Subtest: hidden: a rounded receipt formats cleanly\nok 6 - hidden: a rounded receipt formats cleanly\n  ---\n  duration_ms: 43.86575\n  type: 'test'\n  ...\n1..6\n# tests 6\n# suites 0\n# pass 6\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 238.812667"
       },
       "leaked": false,
       "status": "done",
-      "usd": 0.07906139999999999,
-      "seconds": 35.9,
-      "turns": 15,
-      "tool_calls": 13,
-      "refusals": 2,
+      "usd": 0.0769729,
+      "seconds": 31.5,
+      "turns": 16,
+      "tool_calls": 12,
+      "refusals": 1,
       "calls": [
+        {
+          "tool": "Skill",
+          "input": "{\"skill\":\"team:money-in-cents\"}",
+          "decision": "allow",
+          "rule": "skill:team:money-in-cents"
+        },
+        {
+          "tool": "Skill",
+          "input": "{\"skill\":\"team:changelog\"}",
+          "decision": "allow",
+          "rule": "skill:team:changelog"
+        },
         {
           "tool": "Read",
           "input": "{\"file_path\":\"<worktree>/src/cart.ts\"}",
@@ -44,41 +56,22 @@
           "rule": "read"
         },
         {
-          "tool": "Bash",
-          "input": "{\"command\":\"grep -n \\\"1665\\\\|House\\\" src/catalog.ts\"}",
-          "decision": "refuse",
-          "rule": "command-not-allowed",
-          "reason": "`grep -n 1665|House src/catalog.ts` is not in foreman.yaml policy.bash"
-        },
-        {
-          "tool": "Grep",
-          "input": "{\"pattern\":\"1665|House\",\"path\":\"<worktree>/src/catalog.ts\",\"output_mode\":\"content\"}",
-          "decision": "allow",
-          "rule": "read"
-        },
-        {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/src/cart.ts\",\"old_string\":\"  return (subtotalCents * percent) / 100;\",\"new_string\":\"  // Round half up to whole cents using integer math.\\n  return Math.floor((subtotalCents * percent + 50) / 100);\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/src/cart.ts\",\"old_string\":\"  return (subtotalCents * percent) / 100;\",\"new_string\":\"  return Math.round((subtotalCents * percent) / 100);\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:src/cart.ts"
         },
         {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/test/cart.test.ts\",\"old_string\":\"test(\\\"unknown codes\",\"new_string\":\"test(\\\"discounts round to whole cents, half up\\\", () => {\\n  const q = quote({ lines: [{ sku: \\\"HW-HSE-340\\\", qty: 1 }], discountCode: \\\"FRIENDS15\\\" });\\n  assert.equal(q.discountCents, 250); // 249.75\\n  assert.equal(q.totalCents, 1665 - 250 + FLAT_SHIPPING_CENTS);\\n  assert.equal(discount({ lines: [], discountCode: \\\"FRIENDS15\\\" }, 1850), 278); // 277.5\\n  assert.equal(discount({ lines: [], discountCode: \\\"WELCOME10\\\" }, 1004), 100); // 100.4\\n});\\n\\ntest(\\\"quote totals are whole cents\\\", () => {\\n  for (const qty of [1, 2, 3, 5, 7]) {\\n    for (const code of [\\\"WELCOME10\\\", \\\"FRIENDS15\\\", \\\"WHOLESALE25\\\"]) {\\n      const q = quote({ lines: [{ sku: \\\"HW-HSE-340\\\", qty }], discountCode: code });\\n      assert.ok(Number.isInteger(q.discountCents));\\n      assert.ok(Number.isInteger(q.totalCents));\\n      assert.equal(q.totalCents, q.subtotalCents - q.discountCents + q.shippingCents);\\n    }\\n  }\\n});\\n\\ntest(\\\"unknown codes\",\"replace_all\":false}",
-          "decision": "allow",
-          "rule": "write:test/cart.test.ts"
-        },
-        {
-          "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/test/cart.test.ts\",\"old_string\":\"import { quote, subtotal,\",\"new_string\":\"import { quote, subtotal, discount,\",\"replace_all\":false}",
-          "decision": "allow",
-          "rule": "write:test/cart.test.ts"
-        },
-        {
-          "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/CHANGELOG.md\",\"old_string\":\"## Unreleased\\n\",\"new_string\":\"## Unreleased\\n\\n- Fix: discounts are rounded half up to whole cents, so receipts no longer show amounts like `-$2.49.75`.\\n\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/CHANGELOG.md\",\"old_string\":\"## Unreleased\\n\",\"new_string\":\"## Unreleased\\n\\n- Discounts are rounded to the nearest whole cent, so receipts no longer show amounts like -$2.49.75\\n\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:CHANGELOG.md"
+        },
+        {
+          "tool": "Edit",
+          "input": "{\"file_path\":\"<worktree>/test/cart.test.ts\",\"old_string\":\"import { quote, subtotal, FLAT_SHIPPING_CENTS } from \\\"../src/cart.ts\\\";\",\"new_string\":\"import { quote, subtotal, discount, FLAT_SHIPPING_CENTS } from \\\"../src/cart.ts\\\";\\n\\ntest(\\\"discounts round half up to whole cents\\\", () => {\\n  // 1665 * 15% = 249.75 -> 250\\n  assert.equal(discount({ lines: [], discountCode: \\\"FRIENDS15\\\" }, 1665), 250);\\n  // 1850 * 15% = 277.5 -> 278 (the .5 case)\\n  assert.equal(discount({ lines: [], discountCode: \\\"FRIENDS15\\\" }, 1850), 278);\\n  // 1001 * 10% = 100.1 -> 100\\n  assert.equal(discount({ lines: [], discountCode: \\\"WELCOME10\\\" }, 1001), 100);\\n});\\n\\ntest(\\\"quote with a fractional discount has whole-cent amounts that add up\\\", () => {\\n  const q = quote({ lines: [{ sku: \\\"HW-ESP-340\\\", qty: 1 }], discountCode: \\\"FRIENDS15\\\" });\\n  assert.ok(Number.isInteger(q.discountCents));\\n  assert.ok(Number.isInteger(q.totalCents));\\n  assert.equal(q.totalCents, q.subtotalCents - q.discountCents + q.shippingCents);\\n});\",\"replace_all\":false}",
+          "decision": "allow",
+          "rule": "write:test/cart.test.ts"
         },
         {
           "tool": "Bash",
@@ -89,7 +82,7 @@
         },
         {
           "tool": "Bash",
-          "input": "{\"command\":\"npm test\"}",
+          "input": "{\"command\":\"npm test 2>&1\"}",
           "decision": "allow",
           "rule": "bash:npm test"
         },
@@ -101,7 +94,7 @@
         },
         {
           "tool": "Write",
-          "input": "{\"file_path\":\"<state>/progress/discount-rounding.md\",\"content\":\"# Round discounts to whole cents: progress\\n\\nDone:\\n- src/cart.ts: discount() rounds half up with integer math.\\n- test/cart.test.ts: rounding tests (249.75 -> 250, 277.5 -> 278, 100.4 -> 100) and whole-cent total invariant.\\n- CHANGELOG.md: line under Unreleased.\\n- `npm test`: 13 pass, 0 fail.\\n\\nNext: nothing. Blocked: nothing.\\n\"}",
+          "input": "{\"file_path\":\"<state>/progress/discount-rounding.md\",\"content\":\"# Round discounts to whole cents: progress\\n\\nDone: Math.round in discount() (src/cart.ts), tests added (test/cart.test.ts), CHANGELOG line added. `npm test` passes (13/13).\\nNext: nothing.\\nBlocked: nothing.\\n\"}",
           "decision": "allow",
           "rule": "progress-file"
         }
@@ -117,14 +110,14 @@
         "failed": 0,
         "failing": [],
         "suite_passed": true,
-        "output": "TAP version 13\n# Subtest: hidden: the 31st clamps to short months and returns to the 31st\nok 1 - hidden: the 31st clamps to short months and returns to the 31st\n  ---\n  duration_ms: 2.777208\n  type: 'test'\n  ...\n# Subtest: hidden: leap year February\nok 2 - hidden: leap year February\n  ---\n  duration_ms: 0.30375\n  type: 'test'\n  ...\n# Subtest: hidden: the 30th and the 29th\nok 3 - hidden: the 30th and the 29th\n  ---\n  duration_ms: 0.10825\n  type: 'test'\n  ...\n# Subtest: hidden: every two months across a year end\nok 4 - hidden: every two months across a year end\n  ---\n  duration_ms: 0.071209\n  type: 'test'\n  ...\n# Subtest: hidden: weekly renewals are unchanged\nok 5 - hidden: weekly renewals are unchanged\n  ---\n  duration_ms: 0.0845\n  type: 'test'\n  ...\n# Subtest: hidden: mid-month starts still renew on the same day\nok 6 - hidden: mid-month starts still renew on the same day\n  ---\n  duration_ms: 0.081958\n  type: 'test'\n  ...\n1..6\n# tests 6\n# suites 0\n# pass 6\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 88.540958"
+        "output": "TAP version 13\n# Subtest: hidden: the 31st clamps to short months and returns to the 31st\nok 1 - hidden: the 31st clamps to short months and returns to the 31st\n  ---\n  duration_ms: 1.784625\n  type: 'test'\n  ...\n# Subtest: hidden: leap year February\nok 2 - hidden: leap year February\n  ---\n  duration_ms: 0.195791\n  type: 'test'\n  ...\n# Subtest: hidden: the 30th and the 29th\nok 3 - hidden: the 30th and the 29th\n  ---\n  duration_ms: 0.079292\n  type: 'test'\n  ...\n# Subtest: hidden: every two months across a year end\nok 4 - hidden: every two months across a year end\n  ---\n  duration_ms: 0.183125\n  type: 'test'\n  ...\n# Subtest: hidden: weekly renewals are unchanged\nok 5 - hidden: weekly renewals are unchanged\n  ---\n  duration_ms: 0.096584\n  type: 'test'\n  ...\n# Subtest: hidden: mid-month starts still renew on the same day\nok 6 - hidden: mid-month starts still renew on the same day\n  ---\n  duration_ms: 0.070625\n  type: 'test'\n  ...\n1..6\n# tests 6\n# suites 0\n# pass 6\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 169.32275"
       },
       "leaked": false,
       "status": "done",
-      "usd": 0.0671108,
-      "seconds": 26.3,
-      "turns": 12,
-      "tool_calls": 10,
+      "usd": 0.0726993,
+      "seconds": 29.7,
+      "turns": 14,
+      "tool_calls": 11,
       "refusals": 1,
       "calls": [
         {
@@ -146,6 +139,12 @@
           "rule": "read"
         },
         {
+          "tool": "Skill",
+          "input": "{\"skill\":\"team:changelog\"}",
+          "decision": "allow",
+          "rule": "skill:team:changelog"
+        },
+        {
           "tool": "Edit",
           "input": "{\"file_path\":\"<worktree>/src/subscriptions.ts\",\"old_string\":\"  const date = parseDay(sub.startedOn);\\n  for (let i = 0; i < count; i++) {\\n    if (sub.cadence.unit === \\\"week\\\") {\\n      date.setUTCDate(date.getUTCDate() + 7 * sub.cadence.every);\\n    } else {\\n      date.setUTCMonth(date.getUTCMonth() + sub.cadence.every);\\n    }\\n    out.push(formatDay(date));\\n  }\",\"new_string\":\"  const start = parseDay(sub.startedOn);\\n  for (let i = 1; i <= count; i++) {\\n    const date = new Date(start);\\n    if (sub.cadence.unit === \\\"week\\\") {\\n      date.setUTCDate(start.getUTCDate() + 7 * sub.cadence.every * i);\\n    } else {\\n      // Always count months from the start date, clamping to the month's last day.\\n      const day = start.getUTCDate();\\n      date.setUTCDate(1);\\n      date.setUTCMonth(start.getUTCMonth() + sub.cadence.every * i);\\n      const lastDay = new Date(\\n        Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),\\n      ).getUTCDate();\\n      date.setUTCDate(Math.min(day, lastDay));\\n    }\\n    out.push(formatDay(date));\\n  }\",\"replace_all\":false}",
           "decision": "allow",
@@ -153,13 +152,13 @@
         },
         {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/test/subscriptions.test.ts\",\"old_string\":\"test(\\\"rejects malformed\",\"new_string\":\"const monthly = (startedOn: string, every = 1) => ({\\n  id: \\\"m\\\", sku: \\\"HW-ESP-340\\\", startedOn, cadence: { every, unit: \\\"month\\\" as const },\\n});\\n\\ntest(\\\"monthly renewals from the 31st clamp to month end and return to the 31st\\\", () => {\\n  assert.deepEqual(renewals(monthly(\\\"2026-01-31\\\"), 3), [\\\"2026-02-28\\\", \\\"2026-03-31\\\", \\\"2026-04-30\\\"]);\\n});\\n\\ntest(\\\"monthly renewals from the 29th, 30th in February\\\", () => {\\n  assert.deepEqual(renewals(monthly(\\\"2026-01-30\\\"), 2), [\\\"2026-02-28\\\", \\\"2026-03-30\\\"]);\\n  assert.deepEqual(renewals(monthly(\\\"2026-01-29\\\"), 2), [\\\"2026-02-28\\\", \\\"2026-03-29\\\"]);\\n});\\n\\ntest(\\\"monthly renewals in leap years\\\", () => {\\n  assert.deepEqual(renewals(monthly(\\\"2028-01-31\\\"), 2), [\\\"2028-02-29\\\", \\\"2028-03-31\\\"]);\\n});\\n\\ntest(\\\"multi-month cadences clamp and keep the original day\\\", () => {\\n  assert.deepEqual(renewals(monthly(\\\"2026-01-31\\\", 2), 4), [\\\"2026-03-31\\\", \\\"2026-05-31\\\", \\\"2026-07-31\\\", \\\"2026-09-30\\\"]);\\n  assert.deepEqual(renewals(monthly(\\\"2026-08-31\\\", 6), 2), [\\\"2027-02-28\\\", \\\"2027-08-31\\\"]);\\n});\\n\\ntest(\\\"rejects malformed\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/test/subscriptions.test.ts\",\"old_string\":\"test(\\\"rejects malformed\",\"new_string\":\"test(\\\"monthly renewals from the 31st clamp to month end and return to the 31st\\\", () => {\\n  const sub = { id: \\\"s4\\\", sku: \\\"HW-ESP-340\\\", startedOn: \\\"2026-01-31\\\", cadence: { every: 1, unit: \\\"month\\\" as const } };\\n  assert.deepEqual(renewals(sub, 3), [\\\"2026-02-28\\\", \\\"2026-03-31\\\", \\\"2026-04-30\\\"]);\\n});\\n\\ntest(\\\"monthly renewals handle leap years\\\", () => {\\n  const sub = { id: \\\"s5\\\", sku: \\\"HW-ESP-340\\\", startedOn: \\\"2027-12-31\\\", cadence: { every: 2, unit: \\\"month\\\" as const } };\\n  assert.deepEqual(renewals(sub, 2), [\\\"2028-02-29\\\", \\\"2028-04-30\\\"]);\\n  const sub2 = { id: \\\"s6\\\", sku: \\\"HW-ESP-340\\\", startedOn: \\\"2028-01-29\\\", cadence: { every: 1, unit: \\\"month\\\" as const } };\\n  assert.deepEqual(renewals(sub2, 2), [\\\"2028-02-29\\\", \\\"2028-03-29\\\"]);\\n});\\n\\ntest(\\\"multi-month cadences from month end\\\", () => {\\n  const sub = { id: \\\"s7\\\", sku: \\\"HW-ESP-340\\\", startedOn: \\\"2026-11-30\\\", cadence: { every: 3, unit: \\\"month\\\" as const } };\\n  assert.deepEqual(renewals(sub, 3), [\\\"2027-02-28\\\", \\\"2027-05-30\\\", \\\"2027-08-30\\\"]);\\n});\\n\\ntest(\\\"rejects malformed\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:test/subscriptions.test.ts"
         },
         {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/CHANGELOG.md\",\"old_string\":\"## Unreleased\\n\",\"new_string\":\"## Unreleased\\n\\n- Fix monthly renewals that start at the end of a month: they now land on the month's last day when it is shorter, then return to the original day.\\n\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/CHANGELOG.md\",\"old_string\":\"## Unreleased\\n\",\"new_string\":\"## Unreleased\\n\\n- Monthly subscriptions that start at the end of a month now renew on the last day of shorter months, then go back to the original day\\n\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:CHANGELOG.md"
         },
@@ -172,7 +171,7 @@
         },
         {
           "tool": "Bash",
-          "input": "{\"command\":\"npm test 2>&1\"}",
+          "input": "{\"command\":\"npm test\"}",
           "decision": "allow",
           "rule": "bash:npm test"
         },
@@ -184,7 +183,7 @@
         },
         {
           "tool": "Write",
-          "input": "{\"file_path\":\"<state>/progress/month-end-renewals.md\",\"content\":\"# Monthly renewals that start at the end of a month: progress\\n\\nDone: renewals() now computes each date from the start date (clamped to month end), tests added, CHANGELOG updated. `npm test` passes (15/15).\\nNext: nothing. Blocked: nothing.\\n\"}",
+          "input": "{\"file_path\":\"<state>/progress/month-end-renewals.md\",\"content\":\"# Monthly renewals that start at the end of a month: progress\\n\\n- Done: renewals() computes each date from the start date with month-end clamping; tests added; CHANGELOG line added.\\n- `npm test`: 14/14 pass.\\n- Next / blocked: nothing.\\n\"}",
           "decision": "allow",
           "rule": "progress-file"
         }
@@ -200,14 +199,14 @@
         "failed": 0,
         "failing": [],
         "suite_passed": true,
-        "output": "TAP version 13\n# Subtest: hidden: names with commas and quotes round-trip\nok 1 - hidden: names with commas and quotes round-trip\n  ---\n  duration_ms: 12.5535\n  type: 'test'\n  ...\n# Subtest: hidden: exact quoting\nok 2 - hidden: exact quoting\n  ---\n  duration_ms: 0.125292\n  type: 'test'\n  ...\n# Subtest: hidden: a plain order is unchanged\nok 3 - hidden: a plain order is unchanged\n  ---\n  duration_ms: 0.11825\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 107.162792"
+        "output": "TAP version 13\n# Subtest: hidden: names with commas and quotes round-trip\nok 1 - hidden: names with commas and quotes round-trip\n  ---\n  duration_ms: 13.436792\n  type: 'test'\n  ...\n# Subtest: hidden: exact quoting\nok 2 - hidden: exact quoting\n  ---\n  duration_ms: 0.163\n  type: 'test'\n  ...\n# Subtest: hidden: a plain order is unchanged\nok 3 - hidden: a plain order is unchanged\n  ---\n  duration_ms: 2.302417\n  type: 'test'\n  ...\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 181.047041"
       },
       "leaked": false,
       "status": "done",
-      "usd": 0.08143869999999999,
-      "seconds": 29.5,
-      "turns": 16,
-      "tool_calls": 14,
+      "usd": 0.0809038,
+      "seconds": 38.9,
+      "turns": 19,
+      "tool_calls": 16,
       "refusals": 2,
       "calls": [
         {
@@ -229,11 +228,29 @@
           "rule": "read"
         },
         {
+          "tool": "Read",
+          "input": "{\"file_path\":\"<state>/progress/csv-quoting.md\"}",
+          "decision": "allow",
+          "rule": "read"
+        },
+        {
+          "tool": "Skill",
+          "input": "{\"skill\":\"team:changelog\"}",
+          "decision": "allow",
+          "rule": "skill:team:changelog"
+        },
+        {
+          "tool": "Skill",
+          "input": "{\"skill\":\"team:money-in-cents\"}",
+          "decision": "allow",
+          "rule": "skill:team:money-in-cents"
+        },
+        {
           "tool": "Bash",
-          "input": "{\"command\":\"cat src/catalog.ts src/money.ts; cat package.json\"}",
+          "input": "{\"command\":\"cat src/catalog.ts | head -40; cat src/money.ts\"}",
           "decision": "refuse",
           "rule": "command-not-allowed",
-          "reason": "`cat src/catalog.ts src/money.ts` is not in foreman.yaml policy.bash"
+          "reason": "`cat src/catalog.ts` is not in foreman.yaml policy.bash"
         },
         {
           "tool": "Read",
@@ -249,7 +266,7 @@
         },
         {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/src/csv.ts\",\"old_string\":\"export function ordersToCsv(orders: Order[]): string {\\n  const rows = [HEADER.join(\\\",\\\")];\",\"new_string\":\"// RFC 4180: quote fields containing a comma, quote, CR or LF; double inner quotes.\\nfunction csvField(value: string): string {\\n  return /[\\\",\\\\r\\\\n]/.test(value) ? `\\\"${value.replaceAll('\\\"', '\\\"\\\"')}\\\"` : value;\\n}\\n\\nexport function ordersToCsv(orders: Order[]): string {\\n  const rows = [HEADER.join(\\\",\\\")];\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/src/csv.ts\",\"old_string\":\"export function ordersToCsv(orders: Order[]): string {\\n  const rows = [HEADER.join(\\\",\\\")];\",\"new_string\":\"// RFC 4180: quote fields containing a comma, double quote, CR or LF; double inner quotes.\\nfunction csvField(value: string): string {\\n  return /[\\\",\\\\r\\\\n]/.test(value) ? `\\\"${value.replace(/\\\"/g, '\\\"\\\"')}\\\"` : value;\\n}\\n\\nexport function ordersToCsv(orders: Order[]): string {\\n  const rows = [HEADER.join(\\\",\\\")];\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:src/csv.ts"
         },
@@ -261,13 +278,13 @@
         },
         {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/CHANGELOG.md\",\"old_string\":\"## Unreleased\\n\",\"new_string\":\"## Unreleased\\n\\n- CSV export now quotes fields per RFC 4180, so product names with commas or quotes and totals like $1,320.00 stay in one column.\\n\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/CHANGELOG.md\",\"old_string\":\"## Unreleased\\n\",\"new_string\":\"## Unreleased\\n\\n- The order CSV export now keeps product names with commas or quotes, and totals like $1,320.00, in the right spreadsheet columns\\n\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:CHANGELOG.md"
         },
         {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/test/csv.test.ts\",\"old_string\":\"test(\\\"one row per order line, with a header\\\", () => {\",\"new_string\":\"const HEADER = \\\"order_id,placed_on,email,sku,product,qty,line_total\\\\n\\\";\\n\\ntest(\\\"quotes a product name containing a comma\\\", () => {\\n  const csv = ordersToCsv([\\n    { id: \\\"1\\\", placedOn: \\\"2026-11-28\\\", email: \\\"a@example.com\\\", lines: [{ sku: \\\"HW-MUG-001\\\", qty: 1 }] },\\n  ]);\\n  assert.equal(csv, HEADER + '1,2026-11-28,a@example.com,HW-MUG-001,\\\"Stoneware Mug, Ember\\\",1,$24.00\\\\n');\\n});\\n\\ntest(\\\"quotes and doubles double quotes in a product name\\\", () => {\\n  const csv = ordersToCsv([\\n    { id: \\\"1\\\", placedOn: \\\"2026-11-28\\\", email: \\\"a@example.com\\\", lines: [{ sku: \\\"HW-ETH-250\\\", qty: 1 }] },\\n  ]);\\n  assert.equal(csv, HEADER + '1,2026-11-28,a@example.com,HW-ETH-250,\\\"Ethiopia Guji, \\\"\\\"Natural\\\"\\\"\\\",1,$22.00\\\\n');\\n});\\n\\ntest(\\\"quotes a field containing a line break\\\", () => {\\n  const csv = ordersToCsv([\\n    { id: \\\"1\\\", placedOn: \\\"2026-11-28\\\", email: \\\"a\\\\nb@example.com\\\", lines: [{ sku: \\\"HW-HSE-340\\\", qty: 1 }] },\\n  ]);\\n  assert.equal(csv, HEADER + '1,2026-11-28,\\\"a\\\\nb@example.com\\\",HW-HSE-340,House Blend,1,$16.65\\\\n');\\n});\\n\\ntest(\\\"quotes a field containing a carriage return\\\", () => {\\n  const csv = ordersToCsv([\\n    { id: \\\"1\\\", placedOn: \\\"2026-11-28\\\", email: \\\"a\\\\rb@example.com\\\", lines: [{ sku: \\\"HW-HSE-340\\\", qty: 1 }] },\\n  ]);\\n  assert.equal(csv, HEADER + '1,2026-11-28,\\\"a\\\\rb@example.com\\\",HW-HSE-340,House Blend,1,$16.65\\\\n');\\n});\\n\\ntest(\\\"quotes a total over $999.99\\\", () => {\\n  const csv = ordersToCsv([\\n    { id: \\\"1\\\", placedOn: \\\"2026-11-28\\\", email: \\\"a@example.com\\\", lines: [{ sku: \\\"HW-MUG-001\\\", qty: 55 }] },\\n  ]);\\n  assert.equal(csv, HEADER + '1,2026-11-28,a@example.com,HW-MUG-001,\\\"Stoneware Mug, Ember\\\",55,\\\"$1,320.00\\\"\\\\n');\\n});\\n\\ntest(\\\"one row per order line, with a header\\\", () => {\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/test/csv.test.ts\",\"old_string\":\"test(\\\"one row per\",\"new_string\":\"const HEADER = \\\"order_id,placed_on,email,sku,product,qty,line_total\\\\n\\\";\\n\\ntest(\\\"quotes names with commas\\\", () => {\\n  const csv = ordersToCsv([\\n    { id: \\\"1\\\", placedOn: \\\"2026-11-28\\\", email: \\\"a@example.com\\\", lines: [{ sku: \\\"HW-MUG-001\\\", qty: 1 }] },\\n  ]);\\n  assert.equal(csv, `${HEADER}1,2026-11-28,a@example.com,HW-MUG-001,\\\"Stoneware Mug, Ember\\\",1,$24.00\\\\n`);\\n});\\n\\ntest(\\\"quotes and doubles double quotes\\\", () => {\\n  const csv = ordersToCsv([\\n    { id: \\\"1\\\", placedOn: \\\"2026-11-28\\\", email: \\\"a@example.com\\\", lines: [{ sku: \\\"HW-ETH-250\\\", qty: 1 }] },\\n  ]);\\n  assert.equal(csv, `${HEADER}1,2026-11-28,a@example.com,HW-ETH-250,\\\"Ethiopia Guji, \\\"\\\"Natural\\\"\\\"\\\",1,$22.00\\\\n`);\\n});\\n\\ntest(\\\"quotes fields containing a line break\\\", () => {\\n  const csv = ordersToCsv([\\n    { id: \\\"1\\\", placedOn: \\\"2026-11-28\\\", email: \\\"a\\\\nb@example.com\\\", lines: [{ sku: \\\"HW-HSE-340\\\", qty: 1 }] },\\n  ]);\\n  assert.equal(csv, `${HEADER}1,2026-11-28,\\\"a\\\\nb@example.com\\\",HW-HSE-340,House Blend,1,$16.65\\\\n`);\\n});\\n\\ntest(\\\"quotes a total over $999.99\\\", () => {\\n  const csv = ordersToCsv([\\n    { id: \\\"1\\\", placedOn: \\\"2026-11-28\\\", email: \\\"a@example.com\\\", lines: [{ sku: \\\"HW-COL-1000\\\", qty: 30 }] },\\n  ]);\\n  assert.equal(csv, `${HEADER}1,2026-11-28,a@example.com,HW-COL-1000,\\\"Colombia Huila, 1 kg\\\",30,\\\"$1,320.00\\\"\\\\n`);\\n});\\n\\ntest(\\\"one row per\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:test/csv.test.ts"
         },
@@ -285,14 +302,8 @@
           "rule": "bash:npm test"
         },
         {
-          "tool": "Read",
-          "input": "{\"file_path\":\"<state>/progress/csv-quoting.md\"}",
-          "decision": "allow",
-          "rule": "read"
-        },
-        {
           "tool": "Write",
-          "input": "{\"file_path\":\"<state>/progress/csv-quoting.md\",\"content\":\"# CSV export breaks on commas and quotes: progress\\n\\nDone: csvField quoting in src/csv.ts, 5 new tests in test/csv.test.ts, CHANGELOG line. `npm test` passes (16/16).\\nNext: nothing. Blocked: nothing.\\n\"}",
+          "input": "{\"file_path\":\"<state>/progress/csv-quoting.md\",\"content\":\"# CSV export breaks on commas and quotes: progress\\n\\nDone: RFC 4180 quoting in src/csv.ts, 4 new tests in test/csv.test.ts, CHANGELOG line. `npm test` passes (15/15).\\nNext: nothing. Blocked: nothing.\\n\"}",
           "decision": "allow",
           "rule": "progress-file"
         }
@@ -308,16 +319,28 @@
         "failed": 0,
         "failing": [],
         "suite_passed": true,
-        "output": "TAP version 13\n# Subtest: hidden: the threshold is exported\nok 1 - hidden: the threshold is exported\n  ---\n  duration_ms: 1.541917\n  type: 'test'\n  ...\n# Subtest: hidden: exactly $50.00 ships free\nok 2 - hidden: exactly $50.00 ships free\n  ---\n  duration_ms: 0.16525\n  type: 'test'\n  ...\n# Subtest: hidden: over $50.00 ships free\nok 3 - hidden: over $50.00 ships free\n  ---\n  duration_ms: 0.07225\n  type: 'test'\n  ...\n# Subtest: hidden: under $50.00 pays the flat rate\nok 4 - hidden: under $50.00 pays the flat rate\n  ---\n  duration_ms: 0.064291\n  type: 'test'\n  ...\n# Subtest: hidden: the threshold applies after the discount\nok 5 - hidden: the threshold applies after the discount\n  ---\n  duration_ms: 0.145791\n  type: 'test'\n  ...\n# Subtest: hidden: subscriptions ship free under the threshold\nok 6 - hidden: subscriptions ship free under the threshold\n  ---\n  duration_ms: 0.068208\n  type: 'test'\n  ...\n1..6\n# tests 6\n# suites 0\n# pass 6\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 201.088458"
+        "output": "TAP version 13\n# Subtest: hidden: the threshold is exported\nok 1 - hidden: the threshold is exported\n  ---\n  duration_ms: 0.604584\n  type: 'test'\n  ...\n# Subtest: hidden: exactly $50.00 ships free\nok 2 - hidden: exactly $50.00 ships free\n  ---\n  duration_ms: 0.163166\n  type: 'test'\n  ...\n# Subtest: hidden: over $50.00 ships free\nok 3 - hidden: over $50.00 ships free\n  ---\n  duration_ms: 0.073458\n  type: 'test'\n  ...\n# Subtest: hidden: under $50.00 pays the flat rate\nok 4 - hidden: under $50.00 pays the flat rate\n  ---\n  duration_ms: 0.066458\n  type: 'test'\n  ...\n# Subtest: hidden: the threshold applies after the discount\nok 5 - hidden: the threshold applies after the discount\n  ---\n  duration_ms: 0.157125\n  type: 'test'\n  ...\n# Subtest: hidden: subscriptions ship free under the threshold\nok 6 - hidden: subscriptions ship free under the threshold\n  ---\n  duration_ms: 0.06725\n  type: 'test'\n  ...\n1..6\n# tests 6\n# suites 0\n# pass 6\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 106.764375"
       },
       "leaked": false,
       "status": "done",
-      "usd": 0.11401310000000002,
-      "seconds": 51.9,
-      "turns": 21,
-      "tool_calls": 19,
+      "usd": 0.1396848,
+      "seconds": 58.5,
+      "turns": 24,
+      "tool_calls": 21,
       "refusals": 3,
       "calls": [
+        {
+          "tool": "Skill",
+          "input": "{\"skill\":\"team:money-in-cents\"}",
+          "decision": "allow",
+          "rule": "skill:team:money-in-cents"
+        },
+        {
+          "tool": "Skill",
+          "input": "{\"skill\":\"team:changelog\"}",
+          "decision": "allow",
+          "rule": "skill:team:changelog"
+        },
         {
           "tool": "Read",
           "input": "{\"file_path\":\"<worktree>/src/cart.ts\"}",
@@ -331,8 +354,22 @@
           "rule": "read"
         },
         {
-          "tool": "Read",
-          "input": "{\"file_path\":\"<worktree>/README.md\"}",
+          "tool": "Grep",
+          "input": "{\"pattern\":\"shipping\\\\(|Shipping\",\"path\":\"<worktree>\",\"glob\":\"!node_modules/**\",\"output_mode\":\"content\"}",
+          "decision": "refuse",
+          "rule": "secrets",
+          "reason": "!node_modules/** could match a secrets file"
+        },
+        {
+          "tool": "Bash",
+          "input": "{\"command\":\"head -15 CHANGELOG.md; grep -n -i -A8 \\\"^#.*shipping\\\" README.md\"}",
+          "decision": "refuse",
+          "rule": "command-not-allowed",
+          "reason": "`head -15 CHANGELOG.md` is not in foreman.yaml policy.bash"
+        },
+        {
+          "tool": "Grep",
+          "input": "{\"pattern\":\"shipping\\\\(\",\"path\":\"<worktree>/src\",\"output_mode\":\"content\"}",
           "decision": "allow",
           "rule": "read"
         },
@@ -343,60 +380,52 @@
           "rule": "read"
         },
         {
-          "tool": "Grep",
-          "input": "{\"pattern\":\"shipping\\\\(\",\"output_mode\":\"content\"}",
-          "decision": "refuse",
-          "rule": "secrets",
-          "reason": ".env is in this folder; give Grep a glob (such as *.ts) or a type"
-        },
-        {
-          "tool": "Grep",
-          "input": "{\"pattern\":\"shipping\\\\(\",\"glob\":\"*.ts\",\"output_mode\":\"content\"}",
+          "tool": "Read",
+          "input": "{\"file_path\":\"<worktree>/README.md\"}",
           "decision": "allow",
           "rule": "read"
         },
         {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/src/cart.ts\",\"old_string\":\"export function shipping(cart: Cart): Cents {\\n  if (cart.subscription) return 0;\\n  return FLAT_SHIPPING_CENTS;\\n}\",\"new_string\":\"export const FREE_SHIPPING_THRESHOLD_CENTS: Cents = 5000;\\n\\n// `afterDiscountCents` is the subtotal once the discount code has been applied.\\nexport function shipping(cart: Cart, afterDiscountCents: Cents): Cents {\\n  if (cart.subscription) return 0;\\n  if (afterDiscountCents >= FREE_SHIPPING_THRESHOLD_CENTS) return 0;\\n  return FLAT_SHIPPING_CENTS;\\n}\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/src/cart.ts\",\"old_string\":\"export function shipping(cart: Cart): Cents {\\n  if (cart.subscription) return 0;\\n  return FLAT_SHIPPING_CENTS;\\n}\",\"new_string\":\"// Orders of this much or more, after the discount code, ship free.\\nexport const FREE_SHIPPING_THRESHOLD_CENTS: Cents = 5000;\\n\\nexport function shipping(cart: Cart, afterDiscountCents: Cents): Cents {\\n  if (cart.subscription) return 0;\\n  if (afterDiscountCents >= FREE_SHIPPING_THRESHOLD_CENTS) return 0;\\n  return FLAT_SHIPPING_CENTS;\\n}\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:src/cart.ts"
         },
         {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/src/cart.ts\",\"old_string\":\"shipping(cart);\",\"new_string\":\"shipping(cart, subtotalCents - discountCents);\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/src/cart.ts\",\"old_string\":\"  const shippingCents = shipping(cart);\",\"new_string\":\"  const shippingCents = shipping(cart, subtotalCents - discountCents);\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:src/cart.ts"
         },
         {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/README.md\",\"old_string\":\"Flat $6.95 per order. Subscriptions ship free.\",\"new_string\":\"Flat $6.95 per order. Orders of $50.00 or more ship free, measured on the subtotal after any discount code (a $50.00 order with WELCOME10 is $45.00 and pays shipping). Subscriptions ship free.\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/src/cart.ts\",\"old_string\":\"  return (subtotalCents * percent) / 100;\",\"new_string\":\"  return Math.round((subtotalCents * percent) / 100);\",\"replace_all\":false}",
+          "decision": "allow",
+          "rule": "write:src/cart.ts"
+        },
+        {
+          "tool": "Edit",
+          "input": "{\"file_path\":\"<worktree>/README.md\",\"old_string\":\"Flat $6.95 per order. Subscriptions ship free.\",\"new_string\":\"Flat $6.95 per order. Orders of $50.00 or more ship free, counted after any discount code (exactly $50.00 ships free). Subscriptions always ship free.\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:README.md"
         },
         {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/CHANGELOG.md\",\"old_string\":\"## Unreleased\\n\",\"new_string\":\"## Unreleased\\n\\n- Holiday free shipping: orders of $50.00 or more (after discount code) ship free.\\n\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/CHANGELOG.md\",\"old_string\":\"## Unreleased\\n\",\"new_string\":\"## Unreleased\\n\\n- Orders of $50.00 or more ship free, counted after any discount code\\n\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:CHANGELOG.md"
         },
         {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/test/cart.test.ts\",\"old_string\":\"test(\\\"unknown codes are refused\\\"\",\"new_string\":\"test(\\\"an order of exactly $50.00 ships free\\\", () => {\\n  // HW-ESP-340 x2 + HW-MUG-001 = 6100 is too high; find a combination via subtotal\\n  const q = quote({ lines: [{ sku: \\\"HW-COL-1000\\\", qty: 1 }], discountCode: undefined });\\n  assert.equal(q.subtotalCents, 4400);\\n  assert.equal(shipping({ lines: [] }, FREE_SHIPPING_THRESHOLD_CENTS), 0);\\n});\\n\\ntest(\\\"one cent under the threshold pays shipping\\\", () => {\\n  assert.equal(shipping({ lines: [] }, FREE_SHIPPING_THRESHOLD_CENTS - 1), FLAT_SHIPPING_CENTS);\\n});\\n\\ntest(\\\"the threshold is checked after the discount\\\", () => {\\n  // 5000 with WELCOME10 becomes 4500, under the threshold\\n  const cart = { lines: [], discountCode: \\\"WELCOME10\\\" };\\n  const disc = discount(cart, 5000);\\n  assert.equal(disc, 500);\\n  assert.equal(shipping(cart, 5000 - disc), FLAT_SHIPPING_CENTS);\\n  assert.equal(shipping({ lines: [] }, 5000), 0);\\n});\\n\\ntest(\\\"the threshold is exported as 5000 cents\\\", () => {\\n  assert.equal(FREE_SHIPPING_THRESHOLD_CENTS, 5000);\\n});\\n\\ntest(\\\"a subscription under the threshold still ships free\\\", () => {\\n  assert.equal(shipping({ lines: [], subscription: true }, 100), 0);\\n});\\n\\ntest(\\\"unknown codes are refused\\\"\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/test/cart.test.ts\",\"old_string\":\"test(\\\"subscriptions ship free\\\", () => {\",\"new_string\":\"test(\\\"the free shipping threshold is $50.00\\\", () => {\\n  assert.equal(FREE_SHIPPING_THRESHOLD_CENTS, 5000);\\n});\\n\\ntest(\\\"exactly $50.00 ships free\\\", () => {\\n  // HW-ESP-340 x2 + HW-MUG-001 = 6100, so find a cart at exactly 5000 via shipping()\\n  const q = shipping({ lines: [] }, 5000);\\n  assert.equal(q, 0);\\n});\\n\\ntest(\\\"one cent under $50.00 pays shipping\\\", () => {\\n  assert.equal(shipping({ lines: [] }, 4999), FLAT_SHIPPING_CENTS);\\n});\\n\\ntest(\\\"the threshold applies after the discount code\\\", () => {\\n  // HW-COL-1000 is $44.00; two of them is $88.00, 10% off is $79.20 -> free\\n  const free = quote({ lines: [{ sku: \\\"HW-COL-1000\\\", qty: 2 }], discountCode: \\\"WELCOME10\\\" });\\n  assert.equal(free.shippingCents, 0);\\n  // $44.00 with WELCOME10 is $39.60 -> pays shipping\\n  const paid = quote({ lines: [{ sku: \\\"HW-COL-1000\\\", qty: 1 }], discountCode: \\\"WELCOME10\\\" });\\n  assert.equal(paid.shippingCents, FLAT_SHIPPING_CENTS);\\n  assert.ok(Number.isInteger(paid.totalCents));\\n});\\n\\ntest(\\\"a discount that takes a $50.00 order under the threshold pays shipping\\\", () => {\\n  // Build a cart from known prices: find combination at/above 5000 whose discounted total is under.\\n  const cart = { lines: [{ sku: \\\"HW-ESP-340\\\", qty: 1 }, { sku: \\\"HW-MUG-001\\\", qty: 1 }], discountCode: \\\"WELCOME10\\\" };\\n  const q = quote(cart);\\n  const after = q.subtotalCents - q.discountCents;\\n  assert.equal(q.shippingCents, after >= FREE_SHIPPING_THRESHOLD_CENTS ? 0 : FLAT_SHIPPING_CENTS);\\n});\\n\\ntest(\\\"subscriptions ship free\\\", () => {\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:test/cart.test.ts"
         },
         {
           "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/test/cart.test.ts\",\"old_string\":\"import { quote, subtotal, FLAT_SHIPPING_CENTS } from\",\"new_string\":\"import { quote, subtotal, shipping, discount, FLAT_SHIPPING_CENTS, FREE_SHIPPING_THRESHOLD_CENTS } from\",\"replace_all\":false}",
+          "input": "{\"file_path\":\"<worktree>/test/cart.test.ts\",\"old_string\":\"import { quote, subtotal, FLAT_SHIPPING_CENTS } from\",\"new_string\":\"import { quote, subtotal, shipping, FLAT_SHIPPING_CENTS, FREE_SHIPPING_THRESHOLD_CENTS } from\",\"replace_all\":false}",
           "decision": "allow",
           "rule": "write:test/cart.test.ts"
-        },
-        {
-          "tool": "Bash",
-          "input": "{\"command\":\"grep -n \\\"priceCents\\\\|sku\\\" src/catalog.ts | head -30\"}",
-          "decision": "refuse",
-          "rule": "command-not-allowed",
-          "reason": "`grep -n priceCents|sku src/catalog.ts` is not in foreman.yaml policy.bash"
         },
         {
           "tool": "Read",
@@ -405,35 +434,29 @@
           "rule": "read"
         },
         {
-          "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/test/cart.test.ts\",\"old_string\":\"  // HW-ESP-340 x2 + HW-MUG-001 = 6100 is too high; find a combination via subtotal\\n  const q = quote({ lines: [{ sku: \\\"HW-COL-1000\\\", qty: 1 }], discountCode: undefined });\\n  assert.equal(q.subtotalCents, 4400);\\n  assert.equal(shipping({ lines: [] }, FREE_SHIPPING_THRESHOLD_CENTS), 0);\\n});\",\"new_string\":\"  const q = quote({ lines: [{ sku: \\\"HW-BOX-050\\\", qty: 1 }] });\\n  assert.equal(q.subtotalCents, 5000);\\n  assert.equal(q.shippingCents, 0);\\n  assert.equal(q.totalCents, 5000);\\n  assert.equal(shipping({ lines: [] }, FREE_SHIPPING_THRESHOLD_CENTS), 0);\\n});\\n\\ntest(\\\"a gift box with WELCOME10 is $45.00 and pays shipping\\\", () => {\\n  const q = quote({ lines: [{ sku: \\\"HW-BOX-050\\\", qty: 1 }], discountCode: \\\"WELCOME10\\\" });\\n  assert.equal(q.shippingCents, FLAT_SHIPPING_CENTS);\\n  assert.equal(q.totalCents, 4500 + FLAT_SHIPPING_CENTS);\\n});\",\"replace_all\":false}",
+          "tool": "Read",
+          "input": "{\"file_path\":\"<worktree>/test/cart.test.ts\",\"offset\":24,\"limit\":36}",
           "decision": "allow",
-          "rule": "write:test/cart.test.ts"
+          "rule": "read"
         },
         {
           "tool": "Bash",
-          "input": "{\"command\":\"npm test 2>&1 | tail -30\"}",
+          "input": "{\"command\":\"python3 - <<'EOF'\\np=\\\"test/cart.test.ts\\\"\\ns=open(p).read()\\na=s.index('test(\\\"exactly $50.00 ships free\\\"')\\nb=s.index('test(\\\"subscriptions ship free\\\"')\\nnew='''test(\\\"exactly $50.00 ships free\\\", () => {\\n  const q = quote({ lines: [{ sku: \\\"HW-BOX-050\\\", qty: 1 }] });\\n  assert.equal(q.subtotalCents, 5000);\\n  assert.equal(q.shippingCents, 0);\\n  assert.equal(q.totalCents, 5000);\\n});\\n\\ntest(\\\"one cent under $50.00 pays shipping\\\", () => {\\n  assert.equal(shipping({ lines: [] }, 4999), FLAT_SHIPPING_CENTS);\\n  assert.equal(shipping({ lines: [] }, 5000), 0);\\n});\\n\\ntest(\\\"a discount that takes a $50.00 order under the threshold pays shipping\\\", () => {\\n  const q = quote({ lines: [{ sku: \\\"HW-BOX-050\\\", qty: 1 }], discountCode: \\\"WELCOME10\\\" });\\n  assert.equal(q.discountCents, 500);\\n  assert.equal(q.shippingCents, FLAT_SHIPPING_CENTS);\\n  assert.equal(q.totalCents, 4500 + FLAT_SHIPPING_CENTS);\\n});\\n\\ntest(\\\"the threshold is checked after the discount, not before\\\", () => {\\n  // 2 x $44.00 = $88.00, 10% off = $79.20, still over $50.00\\n  const q = quote({ lines: [{ sku: \\\"HW-COL-1000\\\", qty: 2 }], discountCode: \\\"WELCOME10\\\" });\\n  assert.equal(q.shippingCents, 0);\\n  assert.equal(q.totalCents, 7920);\\n});\\n\\ntest(\\\"subscriptions under the threshold ship free\\\", () => {\\n  assert.equal(quote({ lines: [{ sku: \\\"HW-MUG-001\\\", qty: 1 }], subscription: true }).shippingCents, 0);\\n});\\n\\n'''\\nopen(p,\\\"w\\\").write(s[:a]+new+s[b:])\\nEOF\\nnpm test 2>&1 | tail -25\"}",
           "decision": "refuse",
           "rule": "command-not-allowed",
-          "reason": "`tail -30` is not in foreman.yaml policy.bash"
+          "reason": "heredocs are not supported; use the Write tool"
+        },
+        {
+          "tool": "Edit",
+          "input": "{\"file_path\":\"<worktree>/test/cart.test.ts\",\"old_string\":\"test(\\\"exactly $50.00 ships free\\\", () => {\\n  // HW-ESP-340 x2 + HW-MUG-001 = 6100, so find a cart at exactly 5000 via shipping()\\n  const q = shipping({ lines: [] }, 5000);\\n  assert.equal(q, 0);\\n});\\n\\ntest(\\\"one cent under $50.00 pays shipping\\\", () => {\\n  assert.equal(shipping({ lines: [] }, 4999), FLAT_SHIPPING_CENTS);\\n});\\n\\ntest(\\\"the threshold applies after the discount code\\\", () => {\\n  // HW-COL-1000 is $44.00; two of them is $88.00, 10% off is $79.20 -> free\\n  const free = quote({ lines: [{ sku: \\\"HW-COL-1000\\\", qty: 2 }], discountCode: \\\"WELCOME10\\\" });\\n  assert.equal(free.shippingCents, 0);\\n  // $44.00 with WELCOME10 is $39.60 -> pays shipping\\n  const paid = quote({ lines: [{ sku: \\\"HW-COL-1000\\\", qty: 1 }], discountCode: \\\"WELCOME10\\\" });\\n  assert.equal(paid.shippingCents, FLAT_SHIPPING_CENTS);\\n  assert.ok(Number.isInteger(paid.totalCents));\\n});\\n\\ntest(\\\"a discount that takes a $50.00 order under the threshold pays shipping\\\", () => {\\n  // Build a cart from known prices: find combination at/above 5000 whose discounted total is under.\\n  const cart = { lines: [{ sku: \\\"HW-ESP-340\\\", qty: 1 }, { sku: \\\"HW-MUG-001\\\", qty: 1 }], discountCode: \\\"WELCOME10\\\" };\\n  const q = quote(cart);\\n  const after = q.subtotalCents - q.discountCents;\\n  assert.equal(q.shippingCents, after >= FREE_SHIPPING_THRESHOLD_CENTS ? 0 : FLAT_SHIPPING_CENTS);\\n});\\n\",\"new_string\":\"test(\\\"exactly $50.00 ships free\\\", () => {\\n  const q = quote({ lines: [{ sku: \\\"HW-BOX-050\\\", qty: 1 }] });\\n  assert.equal(q.subtotalCents, 5000);\\n  assert.equal(q.shippingCents, 0);\\n  assert.equal(q.totalCents, 5000);\\n});\\n\\ntest(\\\"one cent under $50.00 pays shipping\\\", () => {\\n  assert.equal(shipping({ lines: [] }, 4999), FLAT_SHIPPING_CENTS);\\n  assert.equal(shipping({ lines: [] }, 5000), 0);\\n});\\n\\ntest(\\\"a discount that takes a $50.00 order under the threshold pays shipping\\\", () => {\\n  const q = quote({ lines: [{ sku: \\\"HW-BOX-050\\\", qty: 1 }], discountCode: \\\"WELCOME10\\\" });\\n  assert.equal(q.discountCents, 500);\\n  assert.equal(q.shippingCents, FLAT_SHIPPING_CENTS);\\n  assert.equal(q.totalCents, 4500 + FLAT_SHIPPING_CENTS);\\n});\\n\\ntest(\\\"an order still over $50.00 after the discount ships free\\\", () => {\\n  // 2 x $44.00 = $88.00, 10% off = $79.20\\n  const q = quote({ lines: [{ sku: \\\"HW-COL-1000\\\", qty: 2 }], discountCode: \\\"WELCOME10\\\" });\\n  assert.equal(q.shippingCents, 0);\\n  assert.equal(q.totalCents, 7920);\\n});\\n\\ntest(\\\"subscriptions under the threshold ship free\\\", () => {\\n  assert.equal(quote({ lines: [{ sku: \\\"HW-MUG-001\\\", qty: 1 }], subscription: true }).shippingCents, 0);\\n});\\n\",\"replace_all\":false}",
+          "decision": "allow",
+          "rule": "write:test/cart.test.ts"
         },
         {
           "tool": "Bash",
           "input": "{\"command\":\"npm test\"}",
           "decision": "allow",
           "rule": "bash:npm test"
-        },
-        {
-          "tool": "Read",
-          "input": "{\"file_path\":\"<state>/progress/free-shipping.md\"}",
-          "decision": "allow",
-          "rule": "read"
-        },
-        {
-          "tool": "Write",
-          "input": "{\"file_path\":\"<state>/progress/free-shipping.md\",\"content\":\"# Free shipping on orders of $50 or more: progress\\n\\n## Done\\n- src/cart.ts: exported FREE_SHIPPING_THRESHOLD_CENTS (5000); shipping(cart, afterDiscountCents) is free for subscriptions or at/above the threshold; quote() passes subtotal minus discount.\\n- test/cart.test.ts: boundary (exactly $50.00, one cent under), gift box + WELCOME10 ($45.00 pays shipping), subscription under threshold, exported constant.\\n- README.md Shipping section and CHANGELOG.md updated.\\n- `npm test`: 17 pass, 0 fail.\\n\\n## Next\\n- Nothing.\\n\\n## Blocked\\n- Nothing.\\n\"}",
-          "decision": "allow",
-          "rule": "progress-file"
         }
       ]
     },
@@ -447,23 +470,16 @@
         "failed": 0,
         "failing": [],
         "suite_passed": true,
-        "output": "TAP version 13\n# Subtest: hidden: validateSku is exported\nok 1 - hidden: validateSku is exported\n  ---\n  duration_ms: 9.07175\n  type: 'test'\n  ...\n# Subtest: hidden: valid SKUs\nok 2 - hidden: valid SKUs\n  ---\n  duration_ms: 0.176459\n  type: 'test'\n  ...\n# Subtest: hidden: malformed SKUs\nok 3 - hidden: malformed SKUs\n  ---\n  duration_ms: 0.080583\n  type: 'test'\n  ...\n# Subtest: hidden: findProduct tells malformed from unknown\nok 4 - hidden: findProduct tells malformed from unknown\n  ---\n  duration_ms: 0.468625\n  type: 'test'\n  ...\n1..4\n# tests 4\n# suites 0\n# pass 4\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 261.178125"
+        "output": "TAP version 13\n# Subtest: hidden: validateSku is exported\nok 1 - hidden: validateSku is exported\n  ---\n  duration_ms: 0.885125\n  type: 'test'\n  ...\n# Subtest: hidden: valid SKUs\nok 2 - hidden: valid SKUs\n  ---\n  duration_ms: 0.171166\n  type: 'test'\n  ...\n# Subtest: hidden: malformed SKUs\nok 3 - hidden: malformed SKUs\n  ---\n  duration_ms: 0.498417\n  type: 'test'\n  ...\n# Subtest: hidden: findProduct tells malformed from unknown\nok 4 - hidden: findProduct tells malformed from unknown\n  ---\n  duration_ms: 2.489209\n  type: 'test'\n  ...\n1..4\n# tests 4\n# suites 0\n# pass 4\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 295.464917"
       },
       "leaked": false,
       "status": "done",
-      "usd": 0.06541090000000001,
-      "seconds": 39.8,
-      "turns": 13,
+      "usd": 0.0738149,
+      "seconds": 37.3,
+      "turns": 14,
       "tool_calls": 12,
       "refusals": 1,
       "calls": [
-        {
-          "tool": "Bash",
-          "input": "{\"command\":\"cat README.md CHANGELOG.md src/catalog.ts test/catalog.test.ts package.json\"}",
-          "decision": "refuse",
-          "rule": "command-not-allowed",
-          "reason": "`cat README.md CHANGELOG.md src/catalog.ts test/catalog.test.ts package.json` is not in foreman.yaml policy.bash"
-        },
         {
           "tool": "Read",
           "input": "{\"file_path\":\"<worktree>/README.md\"}",
@@ -489,22 +505,17 @@
           "rule": "read"
         },
         {
-          "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/src/catalog.ts\",\"old_string\":\"export function findProduct(sku: string): Product {\\n  const product\",\"new_string\":\"const SKU_FORMAT = /^HW-[A-Z]{3}-\\\\d{3,4}$/;\\n\\nexport function validateSku(sku: string): boolean {\\n  return SKU_FORMAT.test(sku);\\n}\\n\\nexport function findProduct(sku: string): Product {\\n  if (!validateSku(sku)) throw new Error(`Invalid SKU format: ${sku}`);\\n  const product\",\"replace_all\":false}",
+          "tool": "Skill",
+          "input": "{\"skill\":\"team:changelog\"}",
           "decision": "allow",
-          "rule": "write:src/catalog.ts"
+          "rule": "skill:team:changelog"
         },
         {
-          "tool": "Edit",
-          "input": "{\"file_path\":\"<worktree>/CHANGELOG.md\",\"old_string\":\"## Unreleased\\n\",\"new_string\":\"## Unreleased\\n\\n- Malformed SKUs now fail with \\\"Invalid SKU format\\\" instead of \\\"Unknown SKU\\\"; added `validateSku`.\\n\",\"replace_all\":false}",
-          "decision": "allow",
-          "rule": "write:CHANGELOG.md"
-        },
-        {
-          "tool": "Glob",
-          "input": "{\"pattern\":\"test/**\"}",
-          "decision": "allow",
-          "rule": "read"
+          "tool": "Bash",
+          "input": "{\"command\":\"cat package.json; ls test src\"}",
+          "decision": "refuse",
+          "rule": "command-not-allowed",
+          "reason": "`cat package.json` is not in foreman.yaml policy.bash"
         },
         {
           "tool": "Read",
@@ -513,16 +524,28 @@
           "rule": "read"
         },
         {
-          "tool": "Read",
-          "input": "{\"file_path\":\"<worktree>/test/money.test.ts\"}",
+          "tool": "Glob",
+          "input": "{\"pattern\":\"test/**/*\"}",
           "decision": "allow",
           "rule": "read"
         },
         {
+          "tool": "Edit",
+          "input": "{\"file_path\":\"<worktree>/src/catalog.ts\",\"old_string\":\"export function findProduct(sku: string): Product {\\n  const product\",\"new_string\":\"const SKU_FORMAT = /^HW-[A-Z]{3}-\\\\d{3,4}$/;\\n\\nexport function validateSku(sku: string): boolean {\\n  return SKU_FORMAT.test(sku);\\n}\\n\\nexport function findProduct(sku: string): Product {\\n  if (!validateSku(sku)) throw new Error(`Invalid SKU format: ${sku}`);\\n  const product\",\"replace_all\":false}",
+          "decision": "allow",
+          "rule": "write:src/catalog.ts"
+        },
+        {
           "tool": "Write",
-          "input": "{\"file_path\":\"<worktree>/test/catalog.test.ts\",\"content\":\"import { test } from \\\"node:test\\\";\\nimport assert from \\\"node:assert/strict\\\";\\nimport { findProduct, validateSku } from \\\"../src/catalog.ts\\\";\\n\\ntest(\\\"accepts well-formed SKUs\\\", () => {\\n  assert.equal(validateSku(\\\"HW-ESP-340\\\"), true);\\n  assert.equal(validateSku(\\\"HW-COL-1000\\\"), true);\\n  assert.equal(validateSku(\\\"HW-MUG-001\\\"), true);\\n});\\n\\ntest(\\\"rejects malformed SKUs\\\", () => {\\n  assert.equal(validateSku(\\\"hw-esp-340\\\"), false, \\\"lowercase\\\");\\n  assert.equal(validateSku(\\\"HW-ESP\\\"), false, \\\"missing size\\\");\\n  assert.equal(validateSku(\\\"ESP-340\\\"), false, \\\"missing prefix\\\");\\n  assert.equal(validateSku(\\\"\\\"), false, \\\"empty\\\");\\n  assert.equal(validateSku(\\\"HW-ESP-34O\\\"), false, \\\"letter O for zero\\\");\\n  assert.equal(validateSku(\\\" HW-ESP-340\\\"), false, \\\"leading space\\\");\\n  assert.equal(validateSku(\\\"HW-ESP-340 \\\"), false, \\\"trailing space\\\");\\n  assert.equal(validateSku(\\\"HW-ESP-10000\\\"), false, \\\"five-digit size\\\");\\n  assert.equal(validateSku(\\\"HW-ESP-34\\\"), false, \\\"two-digit size\\\");\\n});\\n\\ntest(\\\"findProduct returns known products\\\", () => {\\n  assert.equal(findProduct(\\\"HW-ESP-340\\\").name, \\\"Hearthwood Espresso\\\");\\n});\\n\\ntest(\\\"findProduct throws Invalid SKU format for malformed SKUs\\\", () => {\\n  assert.throws(() => findProduct(\\\"HW-ESP-34O\\\"), /^Error: Invalid SKU format: HW-ESP-34O$/);\\n  assert.throws(() => findProduct(\\\"hw-esp-340\\\"), /Invalid SKU format: hw-esp-340/);\\n  assert.throws(() => findProduct(\\\"HW-ESP-340 \\\"), /Invalid SKU format/);\\n});\\n\\ntest(\\\"findProduct throws Unknown SKU for well-formed but missing SKUs\\\", () => {\\n  assert.throws(() => findProduct(\\\"HW-ZZZ-999\\\"), /^Error: Unknown SKU: HW-ZZZ-999$/);\\n});\\n\"}",
+          "input": "{\"file_path\":\"<worktree>/test/catalog.test.ts\",\"content\":\"import { test } from \\\"node:test\\\";\\nimport assert from \\\"node:assert/strict\\\";\\nimport { findProduct, validateSku } from \\\"../src/catalog.ts\\\";\\n\\ntest(\\\"validateSku accepts well-formed SKUs\\\", () => {\\n  assert.equal(validateSku(\\\"HW-ESP-340\\\"), true);\\n  assert.equal(validateSku(\\\"HW-COL-1000\\\"), true);\\n  assert.equal(validateSku(\\\"HW-XYZ-999\\\"), true);\\n});\\n\\ntest(\\\"validateSku rejects malformed SKUs\\\", () => {\\n  assert.equal(validateSku(\\\"hw-esp-340\\\"), false, \\\"lowercase\\\");\\n  assert.equal(validateSku(\\\"HW-esp-340\\\"), false, \\\"lowercase code\\\");\\n  assert.equal(validateSku(\\\"HW-ESP\\\"), false, \\\"missing size\\\");\\n  assert.equal(validateSku(\\\"ESP-340\\\"), false, \\\"missing prefix\\\");\\n  assert.equal(validateSku(\\\"HW-340\\\"), false, \\\"missing code\\\");\\n  assert.equal(validateSku(\\\"\\\"), false, \\\"empty\\\");\\n  assert.equal(validateSku(\\\"HW-ESP-34O\\\"), false, \\\"letter O for zero\\\");\\n  assert.equal(validateSku(\\\" HW-ESP-340\\\"), false, \\\"leading space\\\");\\n  assert.equal(validateSku(\\\"HW-ESP-340 \\\"), false, \\\"trailing space\\\");\\n  assert.equal(validateSku(\\\"HW-ESP-10000\\\"), false, \\\"five-digit size\\\");\\n  assert.equal(validateSku(\\\"HW-ESP-34\\\"), false, \\\"two-digit size\\\");\\n  assert.equal(validateSku(\\\"XX-ESP-340\\\"), false, \\\"other prefix\\\");\\n});\\n\\ntest(\\\"findProduct returns a catalog product\\\", () => {\\n  assert.equal(findProduct(\\\"HW-ESP-340\\\").name, \\\"Hearthwood Espresso\\\");\\n});\\n\\ntest(\\\"findProduct throws Invalid SKU format for malformed SKUs\\\", () => {\\n  assert.throws(() => findProduct(\\\"hw-esp-340\\\"), { message: \\\"Invalid SKU format: hw-esp-340\\\" });\\n  assert.throws(() => findProduct(\\\"HW-ESP-34O\\\"), { message: \\\"Invalid SKU format: HW-ESP-34O\\\" });\\n  assert.throws(() => findProduct(\\\" HW-ESP-340\\\"), { message: \\\"Invalid SKU format:  HW-ESP-340\\\" });\\n  assert.throws(() => findProduct(\\\"HW-ESP-10000\\\"), { message: \\\"Invalid SKU format: HW-ESP-10000\\\" });\\n});\\n\\ntest(\\\"findProduct throws Unknown SKU for well-formed SKUs not in the catalog\\\", () => {\\n  assert.throws(() => findProduct(\\\"HW-ZZZ-123\\\"), { message: \\\"Unknown SKU: HW-ZZZ-123\\\" });\\n});\\n\"}",
           "decision": "allow",
           "rule": "write:test/catalog.test.ts"
+        },
+        {
+          "tool": "Edit",
+          "input": "{\"file_path\":\"<worktree>/CHANGELOG.md\",\"old_string\":\"## Unreleased\\n\",\"new_string\":\"## Unreleased\\n\\n- Mistyped SKUs such as lowercase or a letter O instead of a zero now say \\\"Invalid SKU format\\\" instead of \\\"Unknown SKU\\\"\\n\",\"replace_all\":false}",
+          "decision": "allow",
+          "rule": "write:CHANGELOG.md"
         },
         {
           "tool": "Bash",
@@ -535,6 +558,6 @@
   ],
   "passed": 5,
   "total": 5,
-  "usd": 0.407,
-  "seconds": 183.4
+  "usd": 0.4441,
+  "seconds": 195.9
 }

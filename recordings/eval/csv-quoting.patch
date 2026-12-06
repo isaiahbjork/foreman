@@ -1,27 +1,27 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 133d699..e1f0f15 100644
+index 133d699..a026c6e 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -2,6 +2,8 @@
  
  ## Unreleased
  
-+- CSV export now quotes fields per RFC 4180, so product names with commas or quotes and totals like $1,320.00 stay in one column.
++- The order CSV export now keeps product names with commas or quotes, and totals like $1,320.00, in the right spreadsheet columns
 +
  ## 0.4.0
  
  - CSV export of orders for the bookkeeper.
 diff --git a/src/csv.ts b/src/csv.ts
-index cdfdea7..7dbeeb5 100644
+index cdfdea7..e3577e6 100644
 --- a/src/csv.ts
 +++ b/src/csv.ts
 @@ -6,6 +6,11 @@ export type Order = { id: string; placedOn: string; email: string; lines: Line[]
  
  const HEADER = ["order_id", "placed_on", "email", "sku", "product", "qty", "line_total"];
  
-+// RFC 4180: quote fields containing a comma, quote, CR or LF; double inner quotes.
++// RFC 4180: quote fields containing a comma, double quote, CR or LF; double inner quotes.
 +function csvField(value: string): string {
-+  return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
++  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 +}
 +
  export function ordersToCsv(orders: Order[]): string {
@@ -39,48 +39,41 @@ index cdfdea7..7dbeeb5 100644
      }
    }
 diff --git a/test/csv.test.ts b/test/csv.test.ts
-index 2fd046b..907cf20 100644
+index 2fd046b..1b388ea 100644
 --- a/test/csv.test.ts
 +++ b/test/csv.test.ts
-@@ -2,6 +2,43 @@ import { test } from "node:test";
+@@ -2,6 +2,36 @@ import { test } from "node:test";
  import assert from "node:assert/strict";
  import { ordersToCsv } from "../src/csv.ts";
  
 +const HEADER = "order_id,placed_on,email,sku,product,qty,line_total\n";
 +
-+test("quotes a product name containing a comma", () => {
++test("quotes names with commas", () => {
 +  const csv = ordersToCsv([
 +    { id: "1", placedOn: "2026-11-28", email: "a@example.com", lines: [{ sku: "HW-MUG-001", qty: 1 }] },
 +  ]);
-+  assert.equal(csv, HEADER + '1,2026-11-28,a@example.com,HW-MUG-001,"Stoneware Mug, Ember",1,$24.00\n');
++  assert.equal(csv, `${HEADER}1,2026-11-28,a@example.com,HW-MUG-001,"Stoneware Mug, Ember",1,$24.00\n`);
 +});
 +
-+test("quotes and doubles double quotes in a product name", () => {
++test("quotes and doubles double quotes", () => {
 +  const csv = ordersToCsv([
 +    { id: "1", placedOn: "2026-11-28", email: "a@example.com", lines: [{ sku: "HW-ETH-250", qty: 1 }] },
 +  ]);
-+  assert.equal(csv, HEADER + '1,2026-11-28,a@example.com,HW-ETH-250,"Ethiopia Guji, ""Natural""",1,$22.00\n');
++  assert.equal(csv, `${HEADER}1,2026-11-28,a@example.com,HW-ETH-250,"Ethiopia Guji, ""Natural""",1,$22.00\n`);
 +});
 +
-+test("quotes a field containing a line break", () => {
++test("quotes fields containing a line break", () => {
 +  const csv = ordersToCsv([
 +    { id: "1", placedOn: "2026-11-28", email: "a\nb@example.com", lines: [{ sku: "HW-HSE-340", qty: 1 }] },
 +  ]);
-+  assert.equal(csv, HEADER + '1,2026-11-28,"a\nb@example.com",HW-HSE-340,House Blend,1,$16.65\n');
-+});
-+
-+test("quotes a field containing a carriage return", () => {
-+  const csv = ordersToCsv([
-+    { id: "1", placedOn: "2026-11-28", email: "a\rb@example.com", lines: [{ sku: "HW-HSE-340", qty: 1 }] },
-+  ]);
-+  assert.equal(csv, HEADER + '1,2026-11-28,"a\rb@example.com",HW-HSE-340,House Blend,1,$16.65\n');
++  assert.equal(csv, `${HEADER}1,2026-11-28,"a\nb@example.com",HW-HSE-340,House Blend,1,$16.65\n`);
 +});
 +
 +test("quotes a total over $999.99", () => {
 +  const csv = ordersToCsv([
-+    { id: "1", placedOn: "2026-11-28", email: "a@example.com", lines: [{ sku: "HW-MUG-001", qty: 55 }] },
++    { id: "1", placedOn: "2026-11-28", email: "a@example.com", lines: [{ sku: "HW-COL-1000", qty: 30 }] },
 +  ]);
-+  assert.equal(csv, HEADER + '1,2026-11-28,a@example.com,HW-MUG-001,"Stoneware Mug, Ember",55,"$1,320.00"\n');
++  assert.equal(csv, `${HEADER}1,2026-11-28,a@example.com,HW-COL-1000,"Colombia Huila, 1 kg",30,"$1,320.00"\n`);
 +});
 +
  test("one row per order line, with a header", () => {
