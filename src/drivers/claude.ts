@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { query, type HookCallback, type Options, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { Ledger } from "../ledger.ts";
+import { WORKER_TOOLS } from "../policy.ts";
 import { costOf, type Usage } from "../pricing.ts";
 import type { Driver, DriverResult, WorkerJob } from "../worker.ts";
 
@@ -13,8 +14,6 @@ import type { Driver, DriverResult, WorkerJob } from "../worker.ts";
  * through foreman's policy before it runs; the Bash sandbox is a second layer
  * for what the commands themselves do.
  */
-
-const TOOLS = ["Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "Bash", "TodoWrite"];
 
 /** What the Claude Code process inherits. Nothing else from the parent's environment reaches a worker. */
 export function workerEnv(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
@@ -33,7 +32,8 @@ export function sessionOptions(job: WorkerJob, hooks: Options["hooks"], model: s
     maxTurns: config.worker.caps.turns,
     maxBudgetUsd: config.worker.caps.usd,
     abortController: abortFrom(job.signal),
-    tools: TOOLS,
+    // The same list the policy allows; Skill is how the repository's skills reach the worker.
+    tools: [...WORKER_TOOLS],
     settingSources: [],
     permissionMode: "dontAsk",
     systemPrompt: { type: "preset", preset: "claude_code", append: job.system },

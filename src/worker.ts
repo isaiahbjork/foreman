@@ -13,7 +13,7 @@ import {
 import { dirname, join, relative } from "node:path";
 import type { Brief, Config } from "./config.ts";
 import { now, type Ledger, type Run, type Worker, type WorkerStatus } from "./ledger.ts";
-import { decide, WORKER_TOOLS, type Decision, type ToolCall } from "./policy.ts";
+import { decide, SKILLS_PLUGIN, WORKER_TOOLS, type Decision, type ToolCall } from "./policy.ts";
 import { commitWork, ensureWorktree, resolveRef } from "./worktree.ts";
 
 /**
@@ -92,7 +92,11 @@ export function buildSkillsPlugin(config: Config): SkillsPlugin | null {
     writeFileSync(
       join(path, ".claude-plugin", "plugin.json"),
       JSON.stringify(
-        { name: "team", version: `0.0.0-${version}`, description: "Shared skills from this repository" },
+        {
+          name: SKILLS_PLUGIN,
+          version: `0.0.0-${version}`,
+          description: "Shared skills from this repository",
+        },
         null,
         2,
       ),

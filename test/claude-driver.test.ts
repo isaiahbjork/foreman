@@ -147,6 +147,23 @@ describe("session options", () => {
 });
 
 describe("sandbox, skills and the judge's prompt", () => {
+  test("workers are offered the Skill tool, the one way the repository's skills reach them", () => {
+    const opts = sessionOptions(
+      {
+        config: loadConfig(join(import.meta.dirname, "..", "examples", "sample-app", "foreman.yaml")),
+        cwd,
+        progressFile: join(cwd, "p.md"),
+        skills: { path: cwd, version: "v" },
+        system: "",
+        ...signal,
+      } as unknown as WorkerJob,
+      {},
+      "m",
+    );
+    expect(opts.tools).toContain("Skill");
+    expect(opts.tools).toEqual(WORKER_TOOLS);
+  });
+
   test("a session that can't get the sandbox fails instead of running without it", () => {
     const config = loadConfig(join(import.meta.dirname, "..", "examples", "sample-app", "foreman.yaml"));
     const job = {
