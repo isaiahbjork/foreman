@@ -1,8 +1,10 @@
 {
   "script": {
-    "passed": 4
+    "passed": 4,
+    "tasks": ["discount-rounding", "csv-quoting", "free-shipping", "sku-validation"]
   },
   "replay": {
-    "passed": 5
+    "passed": 5,
+    "tasks": ["discount-rounding", "month-end-renewals", "csv-quoting", "free-shipping", "sku-validation"]
   }
 }

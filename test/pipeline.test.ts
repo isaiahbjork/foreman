@@ -212,6 +212,18 @@ describe("eval and replay", () => {
       lines: ["FAIL: 4 of 5 tasks passed; the baseline is 5"],
     });
   });
+
+  test("a regressed task fails the gate even when another task was fixed and the count holds", () => {
+    const file = join(base, "baseline.json");
+    const passing = report.tasks.filter((t) => t.passed).map((t) => t.task);
+    const failing = report.tasks.find((t) => !t.passed)!.task;
+    // The baseline: the task that fails today passed, and one that passes today failed.
+    writeFileSync(file, JSON.stringify({ script: { passed: 4, tasks: [...passing.slice(1), failing] } }));
+    expect(gate(report, file, "script")).toMatchObject({
+      ok: false,
+      lines: [`FAIL: ${failing} passed in the baseline and fail now`],
+    });
+  });
 });
 
 describe("defence in depth", () => {

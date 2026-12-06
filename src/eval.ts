@@ -348,19 +348,28 @@ export function gate(
     );
   }
   const baselines = existsSync(baselineFile)
-    ? (JSON.parse(readFileSync(baselineFile, "utf8")) as Record<string, { passed: number }>)
+    ? (JSON.parse(readFileSync(baselineFile, "utf8")) as Record<string, { passed: number; tasks?: string[] }>)
     : {};
   const base = baselines[key];
+  const passing = report.tasks.filter((t) => t.passed).map((t) => t.task);
+  const suggestion = JSON.stringify({ passed: report.passed, tasks: passing });
   if (!base) {
     ok = false;
     lines.push(
-      `FAIL: no baseline for "${key}" in ${baselineFile}. If this score is the new floor, add: "${key}": { "passed": ${report.passed} }`,
+      `FAIL: no baseline for "${key}" in ${baselineFile}. If this score is the new floor, add: "${key}": ${suggestion}`,
     );
-  } else if (report.passed < base.passed) {
-    ok = false;
-    lines.push(`FAIL: ${report.passed} of ${report.total} tasks passed; the baseline is ${base.passed}`);
   } else {
-    lines.push(`ok: ${report.passed} of ${report.total} tasks passed (baseline ${base.passed})`);
+    // A task that passed in the baseline and fails now is a regression, even if another task was fixed.
+    const regressed = (base.tasks ?? []).filter((t) => !passing.includes(t));
+    if (regressed.length) {
+      ok = false;
+      lines.push(`FAIL: ${regressed.join(", ")} passed in the baseline and fail now`);
+    }
+    if (report.passed < base.passed) {
+      ok = false;
+      lines.push(`FAIL: ${report.passed} of ${report.total} tasks passed; the baseline is ${base.passed}`);
+    }
+    if (ok) lines.push(`ok: ${report.passed} of ${report.total} tasks passed (baseline ${base.passed})`);
   }
   return { ok, lines };
 }
