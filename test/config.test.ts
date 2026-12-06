@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { ConfigError, loadBriefs, loadConfig, parseBrief } from "../src/config.ts";
+import { ForemanError, loadBriefs, loadConfig, parseBrief } from "../src/config.ts";
 
 const sample = join(import.meta.dirname, "..", "examples", "sample-app", "foreman.yaml");
 
@@ -34,7 +34,7 @@ describe("foreman.yaml", () => {
         "parallel: 20",
       ].join("\n"),
     );
-    expect(() => loadConfig(file)).toThrow(ConfigError);
+    expect(() => loadConfig(file)).toThrow(ForemanError);
     try {
       loadConfig(file);
     } catch (err) {

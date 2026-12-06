@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
-import { ConfigError, loadConfig, parseBrief, type Config } from "./config.ts";
+import { ForemanError, loadConfig, parseBrief, type Config } from "./config.ts";
 import { runTests } from "./exec.ts";
 import { Ledger, type Step, type Worker } from "./ledger.ts";
 import { decide, WORKER_TOOLS } from "./policy.ts";
@@ -69,10 +69,10 @@ export interface EvalReport {
 }
 
 export function loadEvalFile(path: string) {
-  if (!existsSync(path)) throw new ConfigError(`${path} not found`);
+  if (!existsSync(path)) throw new ForemanError(`${path} not found`);
   const parsed = EvalFile.safeParse(parseYaml(readFileSync(path, "utf8")));
   if (!parsed.success)
-    throw new ConfigError(
+    throw new ForemanError(
       `${path} is not valid:\n${parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n")}`,
     );
   const dir = dirname(resolve(path));

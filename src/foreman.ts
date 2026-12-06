@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadBriefs, type Brief, type Config } from "./config.ts";
+import { ForemanError, loadBriefs, type Brief, type Config } from "./config.ts";
 import { judgeWorker, pullRequestBody, type Rubric } from "./judge.ts";
 import type { Judgement, Ledger, Worker } from "./ledger.ts";
 import { git } from "./worktree.ts";
@@ -136,10 +136,10 @@ export function openPullRequest(o: {
   dryRun?: boolean;
 }): string {
   const worker = o.ledger.latest(o.name);
-  if (!worker) throw new Error(`no attempt at ${o.name} in the ledger`);
+  if (!worker) throw new ForemanError(`no attempt at ${o.name} in the ledger`);
   const j = o.ledger.judgement(worker.id);
   if (j?.verdict !== "pass")
-    throw new Error(`${o.name} attempt ${worker.attempt} has not passed the judge; nothing to open`);
+    throw new ForemanError(`${o.name} attempt ${worker.attempt} has not passed the judge; nothing to open`);
   const body = join(o.config.state, "prs", `${o.name}.md`);
   const title = worker.title;
   const cmds = [
@@ -160,7 +160,7 @@ export function openPullRequest(o: {
   ];
   if (o.dryRun) return cmds.map((c) => c.join(" ")).join("\n");
   if (!git(o.config.root, ["remote"]).split("\n").includes("origin")) {
-    throw new Error(`this repository has no "origin" remote. The pull request body is in ${body}`);
+    throw new ForemanError(`this repository has no "origin" remote. The pull request body is in ${body}`);
   }
   const cwd = join(o.config.state, "worktrees", o.name);
   execFileSync(cmds[0]![0]!, cmds[0]!.slice(1), { cwd, stdio: "inherit" });

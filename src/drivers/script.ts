@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
-import { ConfigError } from "../config.ts";
+import { ForemanError } from "../config.ts";
 import { commandEnv } from "../exec.ts";
 import type { Driver, WorkerJob } from "../worker.ts";
 
@@ -38,10 +38,10 @@ export type ScriptedVerdict = z.infer<typeof Verdict>;
 export function loadScript(dir: string, name: string): Script {
   const path = join(dir, `${name}.yaml`);
   if (!existsSync(path))
-    throw new ConfigError(`the test double has no script for ${name} (looked for ${path})`);
+    throw new ForemanError(`the test double has no script for ${name} (looked for ${path})`);
   const parsed = ScriptFile.safeParse(parseYaml(readFileSync(path, "utf8")));
   if (!parsed.success) {
-    throw new ConfigError(
+    throw new ForemanError(
       `${path} is not valid:\n${parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n")}`,
     );
   }

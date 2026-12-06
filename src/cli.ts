@@ -1,8 +1,8 @@
-#!/usr/bin/env -S npx tsx
+#!/usr/bin/env node
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { ConfigError, loadConfig, type Config } from "./config.ts";
+import { ForemanError, loadConfig, type Config } from "./config.ts";
 import { claudeDriver } from "./drivers/claude.ts";
 import { scriptDriver } from "./drivers/script.ts";
 import { formatReport, gate, replayEval, runEval, type EvalReport } from "./eval.ts";
@@ -63,10 +63,10 @@ async function main(): Promise<number> {
   const pickDriver = (): { driver: Driver; model: (c: Config) => string } => {
     if (values.driver === "claude") return { driver: claudeDriver, model: (c) => c.worker.model };
     if (values.driver === "script") {
-      if (!values.scripts) throw new ConfigError("--driver script needs --scripts DIR");
+      if (!values.scripts) throw new ForemanError("--driver script needs --scripts DIR");
       return { driver: scriptDriver(resolve(values.scripts)), model: () => "test double" };
     }
-    throw new ConfigError(`unknown driver ${values.driver}; use claude or script`);
+    throw new ForemanError(`unknown driver ${values.driver}; use claude or script`);
   };
 
   if (command === "eval") {
@@ -108,7 +108,7 @@ async function main(): Promise<number> {
       return judge({ config, ledger, rubric, names: args, log }).then(() => 0);
     }
     case "pr": {
-      if (!args[0]) throw new ConfigError("foreman pr <brief>");
+      if (!args[0]) throw new ForemanError("foreman pr <brief>");
       log(openPullRequest({ config, ledger, name: args[0], dryRun: values["dry-run"] }));
       return 0;
     }
@@ -123,7 +123,7 @@ async function main(): Promise<number> {
     }
     case "log": {
       const w = args[0] ? ledger.latest(args[0]) : undefined;
-      if (!w) throw new ConfigError(`no attempt named ${args[0] ?? "(none given)"}`);
+      if (!w) throw new ForemanError(`no attempt named ${args[0] ?? "(none given)"}`);
       for (const s of ledger.steps(w.id)) {
         if (s.kind === "model")
           log(
@@ -137,7 +137,7 @@ async function main(): Promise<number> {
       return 0;
     }
     case "export": {
-      if (!values.out) throw new ConfigError("foreman export --out FILE");
+      if (!values.out) throw new ForemanError("foreman export --out FILE");
       const evalReport = values["eval-report"]
         ? (JSON.parse(readFileSync(values["eval-report"], "utf8")) as EvalReport)
         : null;
@@ -166,7 +166,7 @@ Promise.resolve()
       process.exitCode = code;
     },
     (err: unknown) => {
-      process.stderr.write(`foreman: ${err instanceof ConfigError ? err.message : (err as Error).stack}\n`);
-      process.exitCode = err instanceof ConfigError ? 2 : 1;
+      process.stderr.write(`foreman: ${err instanceof ForemanError ? err.message : (err as Error).stack}\n`);
+      process.exitCode = err instanceof ForemanError ? 2 : 1;
     },
   );

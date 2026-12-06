@@ -50,24 +50,25 @@ export type Config = Omit<z.infer<typeof ConfigFile>, "rules" | "skills" | "brie
   state: string;
 };
 
-export class ConfigError extends Error {
-  override name = "ConfigError";
+/** An error with a message meant for the person running foreman: printed without a stack trace. */
+export class ForemanError extends Error {
+  override name = "ForemanError";
 }
 
 export function loadConfig(file: string): Config {
   const path = resolve(file);
   if (!existsSync(path)) {
-    throw new ConfigError(
+    throw new ForemanError(
       `${path} not found. foreman looks for foreman.yaml in the current directory; pass --config to use another.`,
     );
   }
   const parsed = parseFile(path, ConfigFile, parseYaml(readFileSync(path, "utf8")) ?? {});
   const root = dirname(path);
   const rules = resolve(root, parsed.rules);
-  if (!existsSync(rules)) throw new ConfigError(`${path}: rules file ${parsed.rules} not found`);
+  if (!existsSync(rules)) throw new ForemanError(`${path}: rules file ${parsed.rules} not found`);
   const skills = parsed.skills ? resolve(root, parsed.skills) : null;
   if (skills && !existsSync(skills))
-    throw new ConfigError(`${path}: skills folder ${parsed.skills} not found`);
+    throw new ForemanError(`${path}: skills folder ${parsed.skills} not found`);
   return {
     ...parsed,
     root,
@@ -100,18 +101,18 @@ export type Brief = z.infer<typeof Frontmatter> & {
 export function parseBrief(path: string, text: string): Brief {
   const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
   if (!match)
-    throw new ConfigError(`${path}: a brief starts with a --- frontmatter block (name, title, files)`);
+    throw new ForemanError(`${path}: a brief starts with a --- frontmatter block (name, title, files)`);
   const meta = parseFile(path, Frontmatter, parseYaml(match[1] ?? "") ?? {});
   const fileName = basename(path, ".md");
   if (fileName !== "brief" && fileName !== meta.name) {
-    throw new ConfigError(
+    throw new ForemanError(
       `${path}: name is "${meta.name}" but the file is ${basename(path)}; keep them the same`,
     );
   }
   const body = (match[2] ?? "").trim();
   const doneWhen = doneWhenBullets(body);
   if (doneWhen.length === 0) {
-    throw new ConfigError(
+    throw new ForemanError(
       `${path}: add a "## Done when" section with one bullet per thing the judge should check`,
     );
   }
@@ -119,7 +120,7 @@ export function parseBrief(path: string, text: string): Brief {
 }
 
 export function loadBriefs(config: Config, names: string[] = []): Brief[] {
-  if (!existsSync(config.briefs)) throw new ConfigError(`briefs folder ${config.briefs} not found`);
+  if (!existsSync(config.briefs)) throw new ForemanError(`briefs folder ${config.briefs} not found`);
   const all = readdirSync(config.briefs)
     .filter((f) => f.endsWith(".md"))
     .sort()
@@ -131,7 +132,7 @@ export function loadBriefs(config: Config, names: string[] = []): Brief[] {
   return names.map((name) => {
     const brief = all.find((b) => b.name === name);
     if (!brief)
-      throw new ConfigError(
+      throw new ForemanError(
         `no brief named ${name} in ${config.briefs} (have: ${all.map((b) => b.name).join(", ")})`,
       );
     return brief;
@@ -153,5 +154,5 @@ function parseFile<T extends z.ZodType>(path: string, schema: T, data: unknown):
   const result = schema.safeParse(data);
   if (result.success) return result.data;
   const lines = result.error.issues.map((i) => `  ${i.path.join(".") || "(top level)"}: ${i.message}`);
-  throw new ConfigError(`${path} is not valid:\n${lines.join("\n")}`);
+  throw new ForemanError(`${path} is not valid:\n${lines.join("\n")}`);
 }
