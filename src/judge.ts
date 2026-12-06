@@ -239,24 +239,34 @@ export function judgePrompt(input: RubricInput, nonce = randomBytes(6).toString(
   ].join("\n");
 }
 
+/**
+ * The tool Claude Code gives a session with an output schema. The judge hands
+ * in its verdict by calling it; it reads nothing and changes nothing.
+ */
+export const VERDICT_TOOL = "StructuredOutput";
+
+/** The judge's PreToolUse hook: read-only tools inside the checkout, and the verdict. */
+export function judgeHook(cwd: string): HookCallback {
+  return async (h) => {
+    if (h.hook_event_name !== "PreToolUse") return {};
+    const d = decide(
+      { tool: h.tool_name, input: (h.tool_input ?? {}) as Record<string, unknown> },
+      { root: cwd, writable: [], bash: [], tools: [...READ_ONLY_TOOLS, VERDICT_TOOL] },
+    );
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: d.allow ? "allow" : "deny",
+        permissionDecisionReason: d.allow ? "foreman judge: read-only" : `foreman judge: ${d.reason}`,
+      },
+    };
+  };
+}
+
 export const claudeRubric: Rubric = {
   name: "claude",
   async assess(input) {
     const { config, cwd } = input;
-    const readOnly: HookCallback = async (h) => {
-      if (h.hook_event_name !== "PreToolUse") return {};
-      const d = decide(
-        { tool: h.tool_name, input: (h.tool_input ?? {}) as Record<string, unknown> },
-        { root: cwd, writable: [], bash: [], tools: READ_ONLY_TOOLS },
-      );
-      return {
-        hookSpecificOutput: {
-          hookEventName: "PreToolUse",
-          permissionDecision: d.allow ? "allow" : "deny",
-          permissionDecisionReason: d.allow ? "foreman judge: read-only" : `foreman judge: ${d.reason}`,
-        },
-      };
-    };
     let structured: unknown;
     let usd = 0;
     let error: string | null = null;
@@ -271,7 +281,7 @@ export const claudeRubric: Rubric = {
         tools: [...READ_ONLY_TOOLS],
         settingSources: [],
         permissionMode: "dontAsk",
-        hooks: { PreToolUse: [{ hooks: [readOnly], onFailure: "block" }] },
+        hooks: { PreToolUse: [{ hooks: [judgeHook(cwd)], onFailure: "block" }] },
         env: workerEnv(),
         outputFormat: { type: "json_schema", schema: VERDICT_SCHEMA },
       },

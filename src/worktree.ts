@@ -149,7 +149,8 @@ export function diff(repo: string, base: string, head: string): string {
  * repository when there is one. Remove it with the returned function.
  */
 export function checkout(repo: string, sha: string): { dir: string; remove: () => void } {
-  const dir = join(mkdtempSync(join(tmpdir(), "foreman-check-")), "tree");
+  // The real path: Claude Code reports physical paths, and macOS's temp folder is behind a symlink.
+  const dir = join(realpathSync(mkdtempSync(join(tmpdir(), "foreman-check-"))), "tree");
   git(repo, ["worktree", "add", "--detach", dir, sha]);
   const modules = join(repo, "node_modules");
   if (existsSync(modules) && !existsSync(join(dir, "node_modules")))

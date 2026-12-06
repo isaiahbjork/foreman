@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { loadConfig } from "../src/config.ts";
 import { policyHooks, sessionOptions, workerEnv } from "../src/drivers/claude.ts";
 import { decide, WORKER_TOOLS, type Decision, type ToolCall } from "../src/policy.ts";
-import { judgePrompt, type RubricInput } from "../src/judge.ts";
+import { judgeHook, judgePrompt, VERDICT_TOOL, type RubricInput } from "../src/judge.ts";
 import type { WorkerJob } from "../src/worker.ts";
 
 /**
@@ -179,6 +179,24 @@ describe("sandbox, skills and the judge's prompt", () => {
       signal,
     );
     expect(out).toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
+  });
+
+  test("the judge can read and hand in its verdict, and nothing else", async () => {
+    const hook = judgeHook(cwd);
+    const ask = async (tool_name: string, tool_input: Record<string, unknown>) => {
+      const out = await hook(
+        { ...base, hook_event_name: "PreToolUse", tool_name, tool_input, tool_use_id: "j1" },
+        "j1",
+        signal,
+      );
+      return (out as { hookSpecificOutput: { permissionDecision: string } }).hookSpecificOutput
+        .permissionDecision;
+    };
+    expect(VERDICT_TOOL).toBe("StructuredOutput");
+    expect(await ask(VERDICT_TOOL, { criteria: [], summary: "ok" })).toBe("allow");
+    expect(await ask("Read", { file_path: join(cwd, "src", "a.ts") })).toBe("allow");
+    expect(await ask("Write", { file_path: join(cwd, "src", "a.ts"), content: "" })).toBe("deny");
+    expect(await ask("Bash", { command: "npm test" })).toBe("deny");
   });
 
   test("the worker's diff and test output reach the judge fenced and marked as data", () => {

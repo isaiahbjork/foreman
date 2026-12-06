@@ -129,7 +129,8 @@ export function decide(call: ToolCall, ctx: PolicyContext): Decision {
   if (ctx.stopped?.()) return refuse("stopped", "foreman stop was called; no more tool calls run");
   if (!ctx.tools.includes(call.tool))
     return refuse("tool-not-allowed", `${call.tool} is not one of this worker's tools`);
-  const cwd = call.cwd && isInside(ctx.root, call.cwd) ? call.cwd : ctx.root;
+  const asked = call.cwd ? at(ctx, ctx.root, call.cwd) : undefined;
+  const cwd = asked && isInside(ctx.root, asked) ? asked : ctx.root;
 
   switch (call.tool) {
     case "Read":
@@ -145,7 +146,7 @@ export function decide(call: ToolCall, ctx: PolicyContext): Decision {
       // Grep over a folder reads every file in it. If a secrets file is in there,
       // the search has to be narrowed to file names that can't be one.
       if (call.tool === "Grep" && !glob && !str(call.input.type)) {
-        const abs = resolve(cwd, target);
+        const abs = at(ctx, cwd, target);
         const secret = existsSync(abs) && statSync(abs).isDirectory() ? secretUnder(abs) : null;
         if (secret) {
           return refuse(
@@ -182,6 +183,19 @@ function isInside(root: string, path: string): boolean {
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
+/**
+ * An absolute path for `p`, spelled from the root as foreman knows it. Claude
+ * Code reports physical paths (on macOS a temp folder under /var is really
+ * under /private/var), so a path under the root's real location is rewritten
+ * to sit under the root, and every check below compares like with like.
+ */
+function at(ctx: PolicyContext, base: string, p: string): string {
+  const abs = resolve(base, p);
+  if (isInside(ctx.root, abs) || !existsSync(ctx.root)) return abs;
+  const real = realpathSync(ctx.root);
+  return real !== ctx.root && isInside(real, abs) ? join(ctx.root, relative(real, abs)) : abs;
+}
+
 /** Resolves symlinks for the deepest part of the path that exists. */
 function physical(path: string): string {
   let probe = path;
@@ -197,7 +211,7 @@ function physical(path: string): string {
 
 function checkPath(target: string, cwd: string, ctx: PolicyContext): Decision | null {
   if (target.startsWith("~")) return refuse("outside-worktree", `${target} is outside the worktree`);
-  const abs = resolve(cwd, target);
+  const abs = at(ctx, cwd, target);
   if (isSecretPath(abs)) return refuse("secrets", `${relOrAbs(ctx.root, abs)} is a secrets file`);
   const extra = (ctx.extraWritable ?? []).includes(abs);
   if (!extra && !isInside(ctx.root, abs)) return refuse("outside-worktree", `${abs} is outside the worktree`);
@@ -210,7 +224,7 @@ function checkPath(target: string, cwd: string, ctx: PolicyContext): Decision | 
 function checkWrite(target: string, cwd: string, ctx: PolicyContext): Decision {
   const pathRefusal = checkPath(target, cwd, ctx);
   if (pathRefusal) return pathRefusal;
-  const abs = resolve(cwd, target);
+  const abs = at(ctx, cwd, target);
   if ((ctx.extraWritable ?? []).includes(abs)) return allow("progress-file");
   const rel = relative(ctx.root, abs).split(sep).join("/");
   if (rel.split("/").includes(".git")) {
@@ -472,7 +486,7 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
       if (/\/proc\/[^/]+\/environ/.test(value)) return refuse("env-dump", "reads a process environment");
       if (value.startsWith("~")) return refuse("outside-worktree", `${value} is outside the worktree`);
       if (looksLikePath(value) && !value.startsWith("-")) {
-        const abs = resolve(here, value);
+        const abs = at(ctx, here, value);
         if (!isInside(ctx.root, abs) && value !== "/dev/null")
           return refuse("outside-worktree", `${abs} is outside the worktree`);
       }
@@ -530,7 +544,7 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
       const recursive =
         name === "rg" || name === "ag" || args.some((x) => /^-[a-zA-Z]*[rR]/.test(x) || x === "--recursive");
       const operands = args.filter((x) => !x.startsWith("-"));
-      const folders = (operands.length > 1 ? operands.slice(1) : ["."]).map((x) => resolve(here, x));
+      const folders = (operands.length > 1 ? operands.slice(1) : ["."]).map((x) => at(ctx, here, x));
       for (const f of recursive ? folders : []) {
         const secret = existsSync(f) && statSync(f).isDirectory() ? secretUnder(f) : null;
         if (secret)
@@ -556,7 +570,7 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
     }
     if (name === "cd") {
       const target = args[0] ?? ctx.root;
-      const abs = resolve(here, target);
+      const abs = at(ctx, here, target);
       if (!isInside(ctx.root, abs)) return refuse("outside-worktree", `cd to ${abs} leaves the worktree`);
       here = abs;
       matched.push("cd");
@@ -564,7 +578,7 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
     }
     if (name === "mkdir" || name === "touch") {
       for (const a of args.filter((a) => !a.startsWith("-"))) {
-        const abs = resolve(here, a);
+        const abs = at(ctx, here, a);
         if (!isInside(ctx.root, abs)) return refuse("outside-worktree", `${abs} is outside the worktree`);
         if (relative(ctx.root, abs).split(sep).includes(".git")) {
           return refuse("git-write", `${a} is git's own data; foreman owns the repository`);

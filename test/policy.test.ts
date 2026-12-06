@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -68,6 +68,24 @@ describe("paths", () => {
   test("a symlink out of the worktree is refused", () => {
     const d = decide({ tool: "Read", input: { file_path: join(root, "escape", "x.txt") } }, ctx);
     expect(d).toMatchObject({ allow: false, rule: "outside-worktree" });
+  });
+  test("a root reached through a symlink accepts the physical paths Claude Code reports", () => {
+    // On macOS the temp folder is /var/..., and Claude Code names files by /private/var/...
+    const link = join(mkdtempSync(join(tmpdir(), "foreman-link-")), "repo");
+    symlinkSync(root, link);
+    const real = realpathSync(root);
+    const viaLink = { ...ctx, root: link };
+    const read = (file_path: string) => decide({ tool: "Read", input: { file_path } }, viaLink);
+    expect(read(join(real, "src/cart.ts")).allow).toBe(true);
+    expect(decide({ tool: "Edit", input: { file_path: join(real, "src/cart.ts") } }, viaLink)).toMatchObject({
+      allow: true,
+      rule: "write:src/cart.ts",
+    });
+    expect(decide({ tool: "Write", input: { file_path: join(real, "src/csv.ts") } }, viaLink)).toMatchObject({
+      rule: "out-of-scope",
+    });
+    expect(read(join(real, "escape", "x.txt"))).toMatchObject({ rule: "outside-worktree" });
+    expect(read(join(realpathSync(outside), "x.txt"))).toMatchObject({ rule: "outside-worktree" });
   });
   test("writes only to the brief's files, plus the progress file", () => {
     expect(decide({ tool: "Edit", input: { file_path: join(root, "src/cart.ts") } }, ctx).allow).toBe(true);
