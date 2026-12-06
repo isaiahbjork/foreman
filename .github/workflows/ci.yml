@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - name: Eval gate (test double)
+        run: npm run eval -- --driver script --scripts scripted/eval --gate
+      - name: Replay and gate the recorded eval, when there is one
+        run: |
+          if [ -f recordings/eval/report.json ]; then
+            npm run replay
+          else
+            echo "No recorded run committed yet."
+          fi
