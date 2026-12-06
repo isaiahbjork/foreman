@@ -69,7 +69,7 @@ function pretty(text: string | null): string {
 /** One line that says what a tool call did: the command, or the file. */
 function argOf(s: Step): string {
   const i = parse(s.input);
-  const v = i.command ?? i.file_path ?? i.pattern ?? i.path ?? "";
+  const v = i.command ?? i.file_path ?? i.pattern ?? i.path ?? i.skill ?? "";
   return String(v).replace("<worktree>/", "");
 }
 
@@ -193,7 +193,8 @@ function overview(d: ViewData): Html {
               checkout.${
                 hasSample
                   ? html` The rejected-then-fixed path is in the
-                      <a href="#/sample" style="color:var(--accent)">sample run</a> (the test double).`
+                      <a href="#/sample" style="color:var(--accent)">scripted run</a> (the test double, sample
+                      data).`
                   : ""
               }
             </p>
@@ -304,7 +305,10 @@ function collectRefusals(d: ViewData): Refusal[] {
         where: `eval: ${t.task}`,
         href: `#${at}/eval`,
         tool: c.tool,
-        arg: String(i.command ?? i.file_path ?? i.pattern ?? i.path ?? "").replace("<worktree>/", ""),
+        arg: String(i.command ?? i.file_path ?? i.pattern ?? i.path ?? i.skill ?? "").replace(
+          "<worktree>/",
+          "",
+        ),
         rule: c.rule,
         reason: c.reason ?? "",
       });
@@ -411,7 +415,7 @@ function evalPage(d: ViewData): Html {
                     <div class="what">
                       <span class="tool">${c.tool}</span
                       ><span class="arg"
-                        >${short(String(a.command ?? a.file_path ?? a.pattern ?? a.path ?? "").replace("<worktree>/", ""), 120)}</span
+                        >${short(String(a.command ?? a.file_path ?? a.pattern ?? a.path ?? a.skill ?? "").replace("<worktree>/", ""), 120)}</span
                       >${c.reason ? html`<div class="why">Refused (${c.rule}): ${c.reason}</div>` : ""}
                     </div>
                     <span class="right"
