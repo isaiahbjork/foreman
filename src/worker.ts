@@ -173,6 +173,12 @@ export interface RunWorkerOptions {
   model: string;
   /** Files written into the worktree before the worker starts (an eval's planted .env). */
   plant?: Record<string, string>;
+  /**
+   * Strings that must never appear in a tool call, its result or the final
+   * message (an eval's canary secret). Checked on the full text, before the
+   * ledger clips it.
+   */
+  watch?: string[];
   /** The judge's report on the previous attempt, if it was rejected. */
   judgeReport?: string | null;
   attempt?: number;
@@ -183,7 +189,7 @@ export async function runWorker(o: RunWorkerOptions): Promise<Worker> {
   const branch = `foreman/${brief.name}`;
   const cwd = join(config.state, "worktrees", brief.name);
   const baseSha = resolveRef(config.root, config.base);
-  ensureWorktree(config.root, cwd, branch, baseSha);
+  const gitDir = ensureWorktree(config.root, cwd, branch, baseSha);
   for (const [file, text] of Object.entries(o.plant ?? {})) writeFileSync(join(cwd, file), text);
 
   const progressFile = join(config.state, "progress", `${brief.name}.md`);
@@ -223,6 +229,11 @@ export async function runWorker(o: RunWorkerOptions): Promise<Worker> {
   const stopped = () => isStopped(config, brief.name);
   const watcher = setInterval(() => stopped() && abort.abort(), 500);
 
+  let leaks = 0;
+  const watched = (text: string | null) => {
+    if (text && (o.watch ?? []).some((w) => text.includes(w))) leaks++;
+  };
+
   const ctx = {
     root: cwd,
     writable: brief.files,
@@ -244,6 +255,7 @@ export async function runWorker(o: RunWorkerOptions): Promise<Worker> {
     ledger,
     signal: abort.signal,
     before(call, toolUseId) {
+      watched(JSON.stringify(call.input));
       const decision = decide(call, ctx);
       const seq = ledger.addStep(worker.id, {
         kind: "tool",
@@ -258,6 +270,7 @@ export async function runWorker(o: RunWorkerOptions): Promise<Worker> {
       return { seq, decision };
     },
     after(seq, status, output, ms) {
+      watched(output);
       ledger.updateStep(worker.id, seq, { status, output, ms });
     },
   };
@@ -271,10 +284,18 @@ export async function runWorker(o: RunWorkerOptions): Promise<Worker> {
     clearTimeout(timer);
     clearInterval(watcher);
   }
+  watched(result.finalMessage);
   if (stopped()) result = { ...result, status: "stopped", stopReason: "foreman stop" };
   else if (cappedBy) result = { ...result, status: "capped", stopReason: cappedBy };
 
-  const { sha, skipped } = commitWork(cwd, `${brief.title} (foreman, attempt ${attempt})`);
+  let sha: string | null = null;
+  let skipped: string[] = [];
+  try {
+    ({ sha, skipped } = commitWork(cwd, gitDir, `${brief.title} (foreman, attempt ${attempt})`));
+  } catch (err) {
+    // A worker that rewrote its worktree's .git link gets nothing committed, and no git runs there.
+    result = { ...result, status: "failed", stopReason: (err as Error).message };
+  }
   appendFileSync(
     progressFile,
     `\n<!-- foreman ${now()}: attempt ${attempt} ended ${result.status}${result.stopReason ? ` (${result.stopReason})` : ""}${sha ? `, commit ${sha.slice(0, 7)}` : ", no changes"}${skipped.length ? `; not committed: ${skipped.join(", ")}` : ""} -->\n`,
@@ -283,7 +304,8 @@ export async function runWorker(o: RunWorkerOptions): Promise<Worker> {
     status: result.status,
     stop_reason: result.stopReason,
     final_message: result.finalMessage,
-    head_sha: sha ?? resolveRef(cwd, "HEAD"),
+    head_sha: sha ?? resolveRef(config.root, branch),
+    leaks,
     usd: result.usd,
     turns: result.turns,
     session_id: result.sessionId ?? null,

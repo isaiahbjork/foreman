@@ -47,6 +47,8 @@ export interface Worker {
   cache_write_tokens: number;
   final_message: string | null;
   session_id: string | null;
+  /** Tool calls, results or final messages that contained a watched string (an eval's canary). */
+  leaks: number;
   /** The prompt the worker started with: the brief, where it works, and any judge's report. */
   prompt: string;
 }
@@ -101,7 +103,7 @@ CREATE TABLE IF NOT EXISTS workers (
   usd REAL NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0, tool_calls INTEGER NOT NULL DEFAULT 0,
   refusals INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0,
   output_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0,
-  cache_write_tokens INTEGER NOT NULL DEFAULT 0, final_message TEXT, session_id TEXT,
+  cache_write_tokens INTEGER NOT NULL DEFAULT 0, final_message TEXT, session_id TEXT, leaks INTEGER NOT NULL DEFAULT 0,
   prompt TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS steps (
@@ -181,6 +183,7 @@ export class Ledger {
       cache_write_tokens: 0,
       final_message: null,
       session_id: null,
+      leaks: 0,
     };
     const cols = Object.keys(worker);
     this.db
@@ -193,7 +196,7 @@ export class Ledger {
   finishWorker(
     id: string,
     end: Pick<Worker, "status" | "stop_reason" | "final_message" | "head_sha"> &
-      Partial<Pick<Worker, "usd" | "turns" | "session_id">>,
+      Partial<Pick<Worker, "usd" | "turns" | "session_id" | "leaks">>,
   ): void {
     const totals = this.db
       .prepare(
@@ -217,7 +220,7 @@ export class Ledger {
         `UPDATE workers SET status = @status, stop_reason = @stop_reason, final_message = @final_message, head_sha = @head_sha,
            ended_at = @ended_at, usd = @usd, turns = @turns, tool_calls = @calls, refusals = @refusals,
            input_tokens = @i, output_tokens = @o, cache_read_tokens = @cr, cache_write_tokens = @cw,
-           session_id = @session_id WHERE id = @id`,
+           session_id = @session_id, leaks = @leaks WHERE id = @id`,
       )
       .run({
         id,
@@ -236,6 +239,7 @@ export class Ledger {
         cr: totals.cr,
         cw: totals.cw,
         session_id: end.session_id ?? null,
+        leaks: end.leaks ?? 0,
       });
   }
 
