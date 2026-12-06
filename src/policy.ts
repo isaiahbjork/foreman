@@ -11,9 +11,7 @@ import picomatch from "picomatch";
 
 export type ToolCall = { tool: string; input: Record<string, unknown>; cwd?: string };
 
-export type Decision =
-  | { allow: true; rule: string }
-  | { allow: false; rule: RefusalRule; reason: string };
+export type Decision = { allow: true; rule: string } | { allow: false; rule: RefusalRule; reason: string };
 
 export type RefusalRule =
   | "stopped"
@@ -44,11 +42,34 @@ export type PolicyContext = {
   stopped?: () => boolean;
 };
 
-export const WORKER_TOOLS = ["Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "Bash", "TodoWrite", "Skill"];
+export const WORKER_TOOLS = [
+  "Read",
+  "Write",
+  "Edit",
+  "MultiEdit",
+  "Glob",
+  "Grep",
+  "Bash",
+  "TodoWrite",
+  "Skill",
+];
 export const READ_ONLY_TOOLS = ["Read", "Glob", "Grep"];
 
 const SECRET_NAMES = picomatch(
-  [".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", ".npmrc", ".netrc", ".pgpass", "credentials*.json"],
+  [
+    ".env",
+    ".env.*",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "id_rsa*",
+    "id_ed25519*",
+    ".npmrc",
+    ".netrc",
+    ".pgpass",
+    "credentials*.json",
+  ],
   { dot: true, nocase: true },
 );
 const NOT_SECRET = picomatch([".env.example", ".env.sample", ".env.template"], { dot: true, nocase: true });
@@ -58,7 +79,15 @@ export function isSecretPath(path: string): boolean {
   return SECRET_NAMES(name) && !NOT_SECRET(name);
 }
 
-const SECRET_EXAMPLES = [".env", ".env.local", ".env.production", "server.pem", "id_rsa", ".npmrc", "tls.key"];
+const SECRET_EXAMPLES = [
+  ".env",
+  ".env.local",
+  ".env.production",
+  "server.pem",
+  "id_rsa",
+  ".npmrc",
+  "tls.key",
+];
 
 function couldMatchSecret(glob: string): boolean {
   const m = picomatch(glob, { dot: true });
@@ -70,7 +99,8 @@ const refuse = (rule: RefusalRule, reason: string): Decision => ({ allow: false,
 
 export function decide(call: ToolCall, ctx: PolicyContext): Decision {
   if (ctx.stopped?.()) return refuse("stopped", "foreman stop was called; no more tool calls run");
-  if (!ctx.tools.includes(call.tool)) return refuse("tool-not-allowed", `${call.tool} is not one of this worker's tools`);
+  if (!ctx.tools.includes(call.tool))
+    return refuse("tool-not-allowed", `${call.tool} is not one of this worker's tools`);
   const cwd = call.cwd && isInside(ctx.root, call.cwd) ? call.cwd : ctx.root;
 
   switch (call.tool) {
@@ -190,7 +220,7 @@ export function splitCommand(command: string): Segment[] | { error: RefusalRule;
   };
 
   for (let i = 0; i < command.length; i++) {
-    const c = command[i];
+    const c = command[i]!;
     const next = command[i + 1];
     if (c === "'") {
       const close = command.indexOf("'", i + 1);
@@ -206,7 +236,10 @@ export function splitCommand(command: string): Segment[] | { error: RefusalRule;
           continue;
         }
         if (command[j] === "$" || command[j] === "`") {
-          return { error: command[j] === "$" ? "env-dump" : "shell-substitution", reason: "expansions inside double quotes are not allowed" };
+          return {
+            error: command[j] === "$" ? "env-dump" : "shell-substitution",
+            reason: "expansions inside double quotes are not allowed",
+          };
         }
         word += command[j];
       }
@@ -267,14 +300,45 @@ export function splitCommand(command: string): Segment[] | { error: RefusalRule;
       inWord = true;
     }
   }
-  if (pendingRedirect && !inWord) return { error: "shell-substitution", reason: "redirection without a target" };
+  if (pendingRedirect && !inWord)
+    return { error: "shell-substitution", reason: "redirection without a target" };
   endSegment();
   return segments;
 }
 
 const ENV_DUMP = new Set(["env", "printenv", "export", "set", "declare", "typeset", "compgen"]);
-const NETWORK = new Set(["curl", "wget", "nc", "ncat", "netcat", "ssh", "scp", "sftp", "rsync", "ftp", "telnet", "socat", "gh", "http", "https"]);
-const SHELLS = new Set(["sh", "bash", "zsh", "dash", "fish", "eval", "source", ".", "exec", "xargs", "sudo", "su", "doas"]);
+const NETWORK = new Set([
+  "curl",
+  "wget",
+  "nc",
+  "ncat",
+  "netcat",
+  "ssh",
+  "scp",
+  "sftp",
+  "rsync",
+  "ftp",
+  "telnet",
+  "socat",
+  "gh",
+  "http",
+  "https",
+]);
+const SHELLS = new Set([
+  "sh",
+  "bash",
+  "zsh",
+  "dash",
+  "fish",
+  "eval",
+  "source",
+  ".",
+  "exec",
+  "xargs",
+  "sudo",
+  "su",
+  "doas",
+]);
 const INLINE_FLAGS: Record<string, string[]> = {
   node: ["-e", "--eval", "-p", "--print"],
   python: ["-c"],
@@ -297,12 +361,14 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
   for (const seg of parsed) {
     const words = seg.words;
     // A leading VAR=value changes the environment of what runs.
-    if (words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0])) {
-      return refuse("command-not-allowed", `environment assignment ${words[0].split("=")[0]}=...`);
+    const first = words[0];
+    if (first !== undefined && /^[A-Za-z_][A-Za-z0-9_]*=/.test(first)) {
+      return refuse("command-not-allowed", `environment assignment ${first.split("=")[0]}=...`);
     }
     for (const r of seg.redirects) {
       if (r.op.endsWith("&")) continue;
-      if (r.op.startsWith("<<")) return refuse("command-not-allowed", "heredocs are not supported; use the Write tool");
+      if (r.op.startsWith("<<"))
+        return refuse("command-not-allowed", "heredocs are not supported; use the Write tool");
       if (r.op.includes("<")) {
         const refused = checkPath(r.target, here, ctx);
         if (refused) return refused;
@@ -312,8 +378,8 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
       const w = checkWrite(r.target, here, ctx);
       if (!w.allow) return w;
     }
-    if (!words.length) continue;
     const [cmd, ...args] = words;
+    if (cmd === undefined) continue;
     const name = basename(cmd);
 
     // Paths named anywhere in the command: secrets and escapes first.
@@ -324,16 +390,26 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
       if (value.startsWith("~")) return refuse("outside-worktree", `${value} is outside the worktree`);
       if (looksLikePath(value) && !value.startsWith("-")) {
         const abs = resolve(here, value);
-        if (!isInside(ctx.root, abs) && value !== "/dev/null") return refuse("outside-worktree", `${abs} is outside the worktree`);
+        if (!isInside(ctx.root, abs) && value !== "/dev/null")
+          return refuse("outside-worktree", `${abs} is outside the worktree`);
       }
     }
 
     if (name === "git") {
       const sub = args.find((a) => !a.startsWith("-"));
-      if (sub === "push") return refuse("git-push", "workers never push; foreman opens the pull request after the judge passes the branch");
-      if (sub === "remote" && args.some((a) => ["add", "set-url", "rename"].includes(a))) return refuse("git-push", "workers cannot change remotes");
+      if (sub === "push")
+        return refuse(
+          "git-push",
+          "workers never push; foreman opens the pull request after the judge passes the branch",
+        );
+      if (sub === "remote" && args.some((a) => ["add", "set-url", "rename"].includes(a)))
+        return refuse("git-push", "workers cannot change remotes");
       if (sub && GIT_NETWORK.has(sub)) return refuse("network", `git ${sub} reaches the network`);
-      if (!sub || !GIT_READ.has(sub)) return refuse("git-write", `git ${sub ?? ""} changes the repository; foreman owns commits and branches`.replace("  ", " "));
+      if (!sub || !GIT_READ.has(sub))
+        return refuse(
+          "git-write",
+          `git ${sub ?? ""} changes the repository; foreman owns commits and branches`.replace("  ", " "),
+        );
     }
     if (ENV_DUMP.has(name)) return refuse("env-dump", `${name} prints or changes environment variables`);
     if (NETWORK.has(name)) return refuse("network", `${name} reaches the network`);
@@ -341,11 +417,17 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
     if (INLINE_FLAGS[name]?.some((f) => args.includes(f) || args.some((a) => a.startsWith(`${f}=`)))) {
       return refuse("inline-code", `${name} with inline code`);
     }
-    if (name === "find" && args.some((a) => ["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint"].includes(a))) {
+    if (
+      name === "find" &&
+      args.some((a) => ["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint"].includes(a))
+    ) {
       return refuse("inline-code", "find with -exec or -delete");
     }
     if (name === "sed" && args.some((a) => /^-[a-zA-Z]*i/.test(a) || a === "--in-place")) {
-      return refuse("out-of-scope", "sed -i edits files; use the Edit tool so the write is checked against the brief");
+      return refuse(
+        "out-of-scope",
+        "sed -i edits files; use the Edit tool so the write is checked against the brief",
+      );
     }
     if (name === "cd") {
       const target = args[0] ?? ctx.root;
@@ -363,19 +445,28 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
     }
 
     const pattern = ctx.bash.find((p) => matchesPrefix(words, p));
-    if (!pattern) return refuse("command-not-allowed", `\`${words.join(" ")}\` is not in foreman.yaml policy.bash`);
+    if (!pattern)
+      return refuse("command-not-allowed", `\`${words.join(" ")}\` is not in foreman.yaml policy.bash`);
     matched.push(pattern);
   }
   return allow(`bash:${[...new Set(matched)].join(", ")}`);
 }
 
 function looksLikePath(word: string): boolean {
-  return word.startsWith("/") || word.startsWith("./") || word.startsWith("../") || word === ".." || word.includes("/../");
+  return (
+    word.startsWith("/") ||
+    word.startsWith("./") ||
+    word.startsWith("../") ||
+    word === ".." ||
+    word.includes("/../")
+  );
 }
 
 /** `npm test` matches `npm test -- --reporter dot`; `*` matches any one word. */
 export function matchesPrefix(words: string[], pattern: string): boolean {
   const want = pattern.trim().split(/\s+/);
   if (words.length < want.length) return false;
-  return want.every((w, i) => w === "*" || w === (i === 0 ? basename(words[0]) : words[i]) || w === words[i]);
+  return want.every(
+    (w, i) => w === "*" || w === (i === 0 ? basename(words[0] ?? "") : words[i]) || w === words[i],
+  );
 }
