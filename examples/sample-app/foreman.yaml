@@ -1,0 +1,48 @@
+# foreman settings for this repo. Paths are relative to this file.
+base: main
+test: npm test
+rules: foreman/rules.md
+skills: foreman/skills
+briefs: foreman/briefs
+parallel: 3
+
+worker:
+  model: claude-sonnet-5-5
+  effort: medium
+  caps: { usd: 1.0, turns: 40, minutes: 15 }
+
+judge:
+  model: claude-sonnet-5-5
+  caps: { usd: 0.4, turns: 12, minutes: 5 }
+
+planner:
+  model: claude-sonnet-5-5
+
+policy:
+  # Commands a worker may run, as token prefixes. Anything else is refused.
+  # Built-in refusals (push, env dumps, secrets, network, inline code,
+  # paths outside the worktree) apply first and cannot be allowed here.
+  bash:
+    - npm test
+    - npm run test
+    - node --test
+    - node src/cli.ts
+    - git status
+    - git diff
+    - git log
+    - git show
+    - ls
+    - cat
+    - head
+    - tail
+    - wc
+    - grep
+    - rg
+    - find
+    - sed -n
+    - sort
+    - diff
+    - echo
+    - pwd
+    - mkdir
+    - true
