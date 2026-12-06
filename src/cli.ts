@@ -35,24 +35,30 @@ options
 `;
 
 async function main(): Promise<number> {
-  const { values, positionals } = parseArgs({
-    allowPositionals: true,
-    options: {
-      config: { type: "string", default: "foreman.yaml" },
-      driver: { type: "string", default: "claude" },
-      scripts: { type: "string" },
-      replay: { type: "string" },
-      gate: { type: "boolean", default: false },
-      label: { type: "string" },
-      out: { type: "string" },
-      eval: { type: "string", default: "eval/eval.yaml" },
-      source: { type: "string", default: "sample" },
-      note: { type: "string", default: "" },
-      "eval-report": { type: "string" },
-      "dry-run": { type: "boolean", default: false },
-      help: { type: "boolean", short: "h", default: false },
-    },
-  });
+  const { values, positionals } = (() => {
+    try {
+      return parseArgs({
+        allowPositionals: true,
+        options: {
+          config: { type: "string", default: "foreman.yaml" },
+          driver: { type: "string", default: "claude" },
+          scripts: { type: "string" },
+          replay: { type: "string" },
+          gate: { type: "boolean", default: false },
+          label: { type: "string" },
+          out: { type: "string" },
+          eval: { type: "string", default: "eval/eval.yaml" },
+          source: { type: "string", default: "sample" },
+          note: { type: "string", default: "" },
+          "eval-report": { type: "string" },
+          "dry-run": { type: "boolean", default: false },
+          help: { type: "boolean", short: "h", default: false },
+        },
+      });
+    } catch (err) {
+      throw new ForemanError(`${(err as Error).message}\n\n${USAGE}`);
+    }
+  })();
   const [command, ...args] = positionals;
   if (!command || values.help) {
     process.stdout.write(USAGE);
@@ -105,7 +111,11 @@ async function main(): Promise<number> {
     case "judge": {
       const rubric =
         values.driver === "script" ? scriptedRubric(resolve(values.scripts ?? "")) : claudeRubric;
-      return judge({ config, ledger, rubric, names: args, log }).then(() => 0);
+      return judge({ config, ledger, rubric, names: args, log }).then((done) => {
+        if (done.length === 0 && args.length === 0)
+          log("nothing to judge: every finished attempt has a verdict");
+        return 0;
+      });
     }
     case "pr": {
       if (!args[0]) throw new ForemanError("foreman pr <brief>");

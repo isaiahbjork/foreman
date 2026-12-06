@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -53,7 +53,21 @@ const str = (v: unknown, field: string): string => {
   return v;
 };
 
-function execute(tool: string, input: Record<string, unknown>, cwd: string): string {
+/** Runs a command without blocking, so workers that run in parallel really overlap. */
+function sh(command: string, cwd: string): Promise<string> {
+  return new Promise((done, fail) => {
+    const child = spawn("/bin/sh", ["-c", command], { cwd, env: commandEnv(), timeout: 120_000 });
+    let out = "";
+    child.stdout.on("data", (d: Buffer) => (out += d));
+    child.stderr.on("data", (d: Buffer) => (out += d));
+    child.on("error", fail);
+    child.on("close", (code, signal) =>
+      code === 0 ? done(out.trim()) : fail(new Error(`exit code ${code ?? signal}\n${out.trim()}`)),
+    );
+  });
+}
+
+async function execute(tool: string, input: Record<string, unknown>, cwd: string): Promise<string> {
   switch (tool) {
     case "Read":
       return readFileSync(str(input.file_path, "file_path"), "utf8");
@@ -75,17 +89,8 @@ function execute(tool: string, input: Record<string, unknown>, cwd: string): str
       );
       return `Edited ${path}`;
     }
-    case "Bash": {
-      const r = spawnSync("/bin/sh", ["-c", str(input.command, "command")], {
-        cwd,
-        encoding: "utf8",
-        timeout: 120_000,
-        env: commandEnv(),
-      });
-      const out = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
-      if (r.status !== 0) throw new Error(`exit code ${r.status ?? r.signal}\n${out}`);
-      return out;
-    }
+    case "Bash":
+      return sh(str(input.command, "command"), cwd);
     default:
       throw new Error(`the test double does not run ${tool}`);
   }
@@ -98,6 +103,7 @@ export function scriptDriver(dir: string): Driver {
       const script = loadScript(dir, job.brief.name);
       const attempt = script.attempts[Math.min(job.worker.attempt, script.attempts.length) - 1]!;
       for (const step of attempt.steps) {
+        await new Promise((next) => setImmediate(next));
         if (job.signal.aborted) return { status: "stopped", stopReason: "aborted", finalMessage: null };
         const input = { ...step.input };
         // Claude Code passes absolute paths; the scripts are written relative to the worktree.
@@ -109,7 +115,7 @@ export function scriptDriver(dir: string): Driver {
         if (!decision.allow) continue;
         const started = Date.now();
         try {
-          job.after(seq, "ok", execute(step.tool, input, job.cwd), Date.now() - started);
+          job.after(seq, "ok", await execute(step.tool, input, job.cwd), Date.now() - started);
         } catch (err) {
           job.after(seq, "error", (err as Error).message, Date.now() - started);
         }

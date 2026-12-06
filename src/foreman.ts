@@ -158,7 +158,8 @@ export function openPullRequest(o: {
       body,
     ],
   ];
-  if (o.dryRun) return cmds.map((c) => c.join(" ")).join("\n");
+  const quote = (a: string) => (/^[\w./:@=-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`);
+  if (o.dryRun) return cmds.map((c) => c.map(quote).join(" ")).join("\n");
   if (!git(o.config.root, ["remote"]).split("\n").includes("origin")) {
     throw new ForemanError(`this repository has no "origin" remote. The pull request body is in ${body}`);
   }

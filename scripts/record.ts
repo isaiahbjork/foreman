@@ -89,6 +89,7 @@ const evalReport = await runEval({
   label,
   work: resolve(".foreman", label, "eval"),
   out: join(out, "eval"),
+  maxUsd: maxUsd - spent(),
   log,
 });
 log(formatReport(evalReport));

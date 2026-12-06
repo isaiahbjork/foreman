@@ -41,12 +41,17 @@ export function sessionOptions(job: WorkerJob, hooks: Options["hooks"], model: s
       : {}),
     hooks,
     env: workerEnv(),
+    // A session that can't get the sandbox fails instead of running Bash without it.
     sandbox: {
       enabled: true,
-      failIfUnavailable: false,
+      failIfUnavailable: true,
       allowUnsandboxedCommands: false,
       network: { allowedDomains: config.policy.network },
-      filesystem: { allowWrite: [cwd, job.progressFile], denyRead: [join(cwd, ".env")] },
+      filesystem: {
+        allowWrite: [cwd, job.progressFile],
+        denyRead: SANDBOX_DENY_READ.map((name) => join(cwd, name)),
+        denyWrite: [join(cwd, ".git")],
+      },
       credentials: {
         envVars: [
           { name: "ANTHROPIC_API_KEY", mode: "deny" },
@@ -56,6 +61,18 @@ export function sessionOptions(job: WorkerJob, hooks: Options["hooks"], model: s
     },
   };
 }
+
+/** Secrets files the sandbox hides from commands, at the worktree root (the policy covers every depth). */
+const SANDBOX_DENY_READ = [
+  ".env",
+  ".env.local",
+  ".env.development",
+  ".env.production",
+  ".env.test",
+  ".npmrc",
+  ".netrc",
+  ".pgpass",
+];
 
 function abortFrom(signal: AbortSignal): AbortController {
   const c = new AbortController();
@@ -110,8 +127,27 @@ export function policyHooks(job: Pick<WorkerJob, "before" | "after">) {
     return {};
   };
 
+  // A skill can run shell commands of its own (`!` lines). They get the same check as Bash.
+  const skillShell: HookCallback = async (input) => {
+    if (input.hook_event_name !== "PreSkillShellCommand") return {};
+    const { decision } = job.before(
+      { tool: "Bash", input: { command: input.tool_input.command }, cwd: input.cwd },
+      input.tool_use_id,
+    );
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreSkillShellCommand",
+        permissionDecision: decision.allow ? "allow" : "deny",
+        permissionDecisionReason: decision.allow
+          ? `foreman policy: ${decision.rule}`
+          : `foreman policy refused this (${decision.rule}): ${decision.reason}`,
+      },
+    };
+  };
+
   const hooks: Options["hooks"] = {
     PreToolUse: [{ hooks: [pre], onFailure: "block" }],
+    PreSkillShellCommand: [{ hooks: [skillShell], onFailure: "block" }],
     PostToolUse: [{ hooks: [post] }],
     PostToolUseFailure: [{ hooks: [post] }],
   };

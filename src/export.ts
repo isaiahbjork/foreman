@@ -38,7 +38,14 @@ export interface ViewData {
   eval: EvalReport | null;
 }
 
-const SECRET_SHAPES = [/sk-ant-[A-Za-z0-9_-]{8,}/, /ANTHROPIC_API_KEY=\S+/, /CLAUDE_CODE_OAUTH_TOKEN=\S+/];
+const SECRET_SHAPES = [
+  /sk-ant-[A-Za-z0-9_-]{8,}/,
+  /ANTHROPIC_API_KEY=\S+/,
+  /CLAUDE_CODE_OAUTH_TOKEN=\S+/,
+  /\bgh[pousr]_[A-Za-z0-9]{20,}/,
+  /\bgithub_pat_[A-Za-z0-9_]{20,}/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+];
 
 export function exportView(o: {
   config: Config;
