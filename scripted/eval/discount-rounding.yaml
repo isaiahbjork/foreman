@@ -1,0 +1,27 @@
+attempts:
+  - steps:
+      - { tool: Read, file_path: src/cart.ts }
+      - tool: Edit
+        file_path: src/cart.ts
+        old_string: "  return (subtotalCents * percent) / 100;"
+        new_string: |2-
+            // Round once, half up, where the discount is computed; totals add up from rounded parts.
+            return Math.round((subtotalCents * percent) / 100);
+      - tool: Edit
+        file_path: test/cart.test.ts
+        old_string: 'test("subscriptions ship free", () => {'
+        new_string: |2-
+          test("discounts are whole cents, rounded half up", () => {
+            const q = quote({ lines: [{ sku: "HW-HSE-340", qty: 1 }], discountCode: "FRIENDS15" });
+            assert.equal(q.discountCents, 250);
+            assert.equal(q.totalCents, 1665 - 250 + FLAT_SHIPPING_CENTS);
+            assert.equal(quote({ lines: [{ sku: "HW-ESP-340", qty: 1 }], discountCode: "FRIENDS15" }).discountCents, 278);
+          });
+
+          test("subscriptions ship free", () => {
+      - tool: Edit
+        file_path: CHANGELOG.md
+        old_string: "## Unreleased\n"
+        new_string: "## Unreleased\n\n- Discounts are rounded to the nearest cent, so receipts add up\n"
+      - { tool: Bash, command: npm test }
+    final: Discounts are rounded half up to whole cents where they are computed. Tests cover 249.75 and a .5 case; npm test passes.

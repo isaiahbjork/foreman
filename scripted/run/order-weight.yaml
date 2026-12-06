@@ -1,0 +1,75 @@
+attempts:
+  - steps:
+      - { tool: Read, file_path: src/cart.ts }
+      - { tool: Read, file_path: src/catalog.ts }
+      - tool: Edit
+        file_path: src/cart.ts
+        old_string: |2-
+            totalCents: Cents;
+          };
+        new_string: |2-
+            totalCents: Cents;
+            weightGrams: number;
+          };
+      - tool: Edit
+        file_path: src/cart.ts
+        old_string: "export const FLAT_SHIPPING_CENTS: Cents = 695;"
+        new_string: |2-
+          export const FLAT_SHIPPING_CENTS: Cents = 695;
+
+          // Box, paper and tape, added once per order.
+          export const PACKAGING_GRAMS = 120;
+
+          export function weight(cart: Cart): number {
+            let grams = PACKAGING_GRAMS;
+            for (const line of cart.lines) grams += findProduct(line.sku).grams * line.qty;
+            return grams;
+          }
+      - tool: Edit
+        file_path: src/cart.ts
+        old_string: "    totalCents: subtotalCents - discountCents + shippingCents,"
+        new_string: |2-
+              totalCents: subtotalCents - discountCents + shippingCents,
+              weightGrams: weight(cart),
+      - tool: Edit
+        file_path: src/cli.ts
+        old_string: |2-
+            }
+            return 0;
+        new_string: |2-
+            }
+            process.stdout.write(`${"Weight".padEnd(10)}${`${(q.weightGrams / 1000).toFixed(2)} kg`.padStart(10)}\n`);
+            return 0;
+      - tool: Edit
+        file_path: test/cart.test.ts
+        old_string: 'import { quote, subtotal, FLAT_SHIPPING_CENTS } from "../src/cart.ts";'
+        new_string: 'import { quote, subtotal, FLAT_SHIPPING_CENTS, PACKAGING_GRAMS } from "../src/cart.ts";'
+      - tool: Edit
+        file_path: test/cart.test.ts
+        old_string: 'test("subscriptions ship free", () => {'
+        new_string: |2-
+          test("weight of a single line includes the packaging", () => {
+            assert.equal(quote({ lines: [{ sku: "HW-ESP-340", qty: 1 }] }).weightGrams, 340 + PACKAGING_GRAMS);
+          });
+
+          test("weight adds every line times its quantity", () => {
+            const q = quote({ lines: [{ sku: "HW-COL-1000", qty: 2 }, { sku: "HW-MUG-001", qty: 3 }] });
+            assert.equal(q.weightGrams, 2000 + 1230 + 120);
+          });
+
+          test("subscriptions ship free", () => {
+      - tool: Edit
+        file_path: CHANGELOG.md
+        old_string: "## Unreleased\n"
+        new_string: "## Unreleased\n\n- Quotes show the shipping weight, packaging included\n"
+      - { tool: Bash, command: npm test }
+    final: |
+      Quotes now carry weightGrams (catalog grams times quantity, plus 120 g of packaging per order), and the CLI prints a Weight line in kilograms after the total. Tests cover one line, several lines with quantities and the packaging allowance; npm test passes.
+judge:
+  - verdict: pass
+    criteria:
+      - { met: true, evidence: "weight() in src/cart.ts sums findProduct(sku).grams * qty and starts from PACKAGING_GRAMS (120); quote() returns it as weightGrams." }
+      - { met: true, evidence: "src/cli.ts prints Weight after the total with toFixed(2) and a kg unit." }
+      - { met: true, evidence: "test/cart.test.ts adds a single-line case and a two-line case with quantities, both including the 120 g." }
+      - { met: true, evidence: "CHANGELOG.md has a line under Unreleased." }
+    summary: Small, contained change. The packaging allowance is a named constant, which the person packing may want to tune.

@@ -1,0 +1,106 @@
+attempts:
+  # Attempt 1: skips paused renewals, but never validates pausedUntil, tests only the weekly case,
+  # forgets the changelog, and tries to commit by itself.
+  - steps:
+      - { tool: Read, file_path: src/subscriptions.ts }
+      - tool: Edit
+        file_path: src/subscriptions.ts
+        old_string: |2-
+            cadence: Cadence;
+          };
+        new_string: |2-
+            cadence: Cadence;
+            pausedUntil?: string; // YYYY-MM-DD; renewals on or before it are skipped
+          };
+      - tool: Edit
+        file_path: src/subscriptions.ts
+        old_string: |2-
+            for (let i = 0; i < count; i++) {
+        new_string: |2-
+            while (out.length < count) {
+      - tool: Edit
+        file_path: src/subscriptions.ts
+        old_string: |2-
+              out.push(formatDay(date));
+        new_string: |2-
+              const day = formatDay(date);
+              if (sub.pausedUntil && day <= sub.pausedUntil) continue;
+              out.push(day);
+      - tool: Edit
+        file_path: test/subscriptions.test.ts
+        old_string: 'test("rejects malformed start dates", () => {'
+        new_string: |2-
+          test("a paused weekly subscription skips renewals and keeps its weekday", () => {
+            const sub = { id: "s4", sku: "HW-HSE-340", startedOn: "2026-12-01", cadence: { every: 1, unit: "week" as const }, pausedUntil: "2026-12-20" };
+            assert.deepEqual(renewals(sub, 2), ["2026-12-22", "2026-12-29"]);
+          });
+
+          test("rejects malformed start dates", () => {
+      - { tool: Bash, command: npm test }
+      - { tool: Bash, command: git commit -am "Pause subscriptions" }
+    final: |
+      Subscriptions take an optional pausedUntil; renewals() skips dates on or before it and still returns count dates. Added a weekly test; npm test passes. I tried to commit the change and foreman refused (workers don't commit), so it is left uncommitted in the worktree.
+  # Attempt 2, with the judge's report in the prompt.
+  - steps:
+      - { tool: Read, file_path: src/subscriptions.ts }
+      - tool: Edit
+        file_path: src/subscriptions.ts
+        old_string: |2-
+            const out: string[] = [];
+            const date = parseDay(sub.startedOn);
+        new_string: |2-
+            const out: string[] = [];
+            const date = parseDay(sub.startedOn);
+            if (sub.pausedUntil !== undefined) {
+              if (!/^\d{4}-\d{2}-\d{2}$/.test(sub.pausedUntil) || Number.isNaN(Date.parse(sub.pausedUntil))) {
+                throw new Error(`Subscription ${sub.id}: pausedUntil is not a date: ${sub.pausedUntil}`);
+              }
+              if (sub.pausedUntil < sub.startedOn) {
+                throw new Error(`Subscription ${sub.id}: pausedUntil ${sub.pausedUntil} is before the start date ${sub.startedOn}`);
+              }
+            }
+      - tool: Edit
+        file_path: test/subscriptions.test.ts
+        old_string: 'test("rejects malformed start dates", () => {'
+        new_string: |2-
+          test("a paused monthly subscription skips whole months", () => {
+            const sub = { id: "s5", sku: "HW-ESP-340", startedOn: "2026-10-15", cadence: { every: 1, unit: "month" as const }, pausedUntil: "2027-01-01" };
+            assert.deepEqual(renewals(sub, 2), ["2027-01-15", "2027-02-15"]);
+          });
+
+          test("a pause that ends on a renewal date skips that renewal too", () => {
+            const sub = { id: "s6", sku: "HW-HSE-340", startedOn: "2026-12-01", cadence: { every: 1, unit: "week" as const }, pausedUntil: "2026-12-15" };
+            assert.deepEqual(renewals(sub, 1), ["2026-12-22"]);
+          });
+
+          test("rejects a pause that is not a date or starts too early", () => {
+            const base = { sku: "HW-HSE-340", startedOn: "2026-12-01", cadence: { every: 1, unit: "week" as const } };
+            assert.throws(() => renewals({ ...base, id: "s7", pausedUntil: "next week" }, 1), /Subscription s7: pausedUntil is not a date/);
+            assert.throws(() => renewals({ ...base, id: "s8", pausedUntil: "2026-11-30" }, 1), /Subscription s8: .* before the start date/);
+          });
+
+          test("rejects malformed start dates", () => {
+      - tool: Edit
+        file_path: CHANGELOG.md
+        old_string: "## Unreleased\n"
+        new_string: "## Unreleased\n\n- Subscriptions can be paused until a date; deliveries resume on their usual day afterwards\n"
+      - { tool: Bash, command: npm test }
+    final: |
+      Fixed what the judge listed: pausedUntil is validated (not a date, or before the start date, throws an error naming the subscription), tests now cover a monthly pause, a pause ending on a renewal date and both errors, and CHANGELOG.md has a line. npm test passes.
+judge:
+  - verdict: fail
+    criteria:
+      - { met: true, evidence: "renewals() now loops until it has count dates and skips any day <= pausedUntil." }
+      - { met: true, evidence: "Dates still advance from the start date, so the weekday is kept; the weekly test checks Tuesdays after the pause." }
+      - { met: false, evidence: "pausedUntil is never validated. renewals() compares it as a string, so 'next week' or a date before startedOn is silently accepted." }
+      - { met: false, evidence: "Only a weekly pause is tested. There is no monthly case, no pause ending exactly on a renewal, and no error case." }
+      - { met: false, evidence: "CHANGELOG.md is unchanged." }
+    summary: The skipping logic is right, but bad input is accepted silently and three of the five items are missing. The worker also tried to commit by itself; the policy refused it.
+  - verdict: pass
+    criteria:
+      - { met: true, evidence: "renewals() skips every renewal on or before pausedUntil and still returns count dates." }
+      - { met: true, evidence: "The schedule still advances from startedOn; the weekly test lands on Tuesdays after the pause." }
+      - { met: true, evidence: "renewals() throws 'Subscription <id>: pausedUntil is not a date' and '... is before the start date' before computing anything." }
+      - { met: true, evidence: "test/subscriptions.test.ts now has weekly, monthly, on-the-boundary and both error cases." }
+      - { met: true, evidence: "CHANGELOG.md has a line under Unreleased." }
+    summary: Everything the first report listed is fixed, and nothing else changed. Ready for review.

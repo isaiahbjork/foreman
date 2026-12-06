@@ -1,0 +1,102 @@
+attempts:
+  - steps:
+      - { tool: Read, file_path: src/cart.ts }
+      - { tool: Read, file_path: src/cli.ts }
+      - tool: Edit
+        file_path: src/cart.ts
+        old_string: |2-
+            subscription?: boolean;
+          };
+        new_string: |2-
+            subscription?: boolean;
+            /** Printed on the packing slip. Plain text, one line, at most 150 characters. */
+            giftNote?: string;
+          };
+      - tool: Edit
+        file_path: src/cart.ts
+        old_string: |2-
+            totalCents: Cents;
+          };
+        new_string: |2-
+            totalCents: Cents;
+            giftNote?: string;
+          };
+
+          export const GIFT_NOTE_MAX = 150;
+
+          /** The note as it will be printed, or undefined for none. Throws if it can't be printed. */
+          export function giftNote(cart: Cart): string | undefined {
+            const note = cart.giftNote?.trim();
+            if (!note) return undefined;
+            if (/[\u0000-\u001f\u007f]/.test(note)) {
+              throw new Error("Gift note must be a single line of plain text (no line breaks or control characters)");
+            }
+            if (note.length > GIFT_NOTE_MAX) {
+              throw new Error(`Gift note is ${note.length} characters; the most a packing slip fits is ${GIFT_NOTE_MAX}`);
+            }
+            return note;
+          }
+      - tool: Edit
+        file_path: src/cart.ts
+        old_string: |2-
+            const shippingCents = shipping(cart);
+            return {
+        new_string: |2-
+            const shippingCents = shipping(cart);
+            const note = giftNote(cart);
+            return {
+              ...(note === undefined ? {} : { giftNote: note }),
+      - tool: Edit
+        file_path: src/cli.ts
+        old_string: |2-
+            }
+            return 0;
+        new_string: |2-
+            }
+            if (q.giftNote !== undefined) process.stdout.write(`Gift note: "${q.giftNote}"\n`);
+            return 0;
+      - tool: Edit
+        file_path: test/cart.test.ts
+        old_string: 'import { quote, subtotal, FLAT_SHIPPING_CENTS } from "../src/cart.ts";'
+        new_string: 'import { quote, subtotal, FLAT_SHIPPING_CENTS, GIFT_NOTE_MAX } from "../src/cart.ts";'
+      - tool: Edit
+        file_path: test/cart.test.ts
+        old_string: 'test("subscriptions ship free", () => {'
+        new_string: |2-
+          const espresso = [{ sku: "HW-ESP-340", qty: 1 }];
+
+          test("a gift note is trimmed and returned", () => {
+            assert.equal(quote({ lines: espresso, giftNote: "  Happy birthday, Sam!  " }).giftNote, "Happy birthday, Sam!");
+          });
+
+          test("a blank gift note is left out", () => {
+            assert.equal("giftNote" in quote({ lines: espresso, giftNote: "   " }), false);
+            assert.equal("giftNote" in quote({ lines: espresso }), false);
+          });
+
+          test("gift notes fit the packing slip", () => {
+            assert.equal(quote({ lines: espresso, giftNote: "x".repeat(GIFT_NOTE_MAX) }).giftNote?.length, 150);
+            assert.throws(() => quote({ lines: espresso, giftNote: "x".repeat(151) }), /151 characters/);
+          });
+
+          test("gift notes are one line", () => {
+            assert.throws(() => quote({ lines: espresso, giftNote: "Dear Sam,\nenjoy" }), /single line/);
+          });
+
+          test("subscriptions ship free", () => {
+      - tool: Edit
+        file_path: CHANGELOG.md
+        old_string: "## Unreleased\n"
+        new_string: "## Unreleased\n\n- Orders can carry a gift note of up to 150 characters, printed on the packing slip\n"
+      - { tool: Bash, command: npm test }
+    final: |
+      Carts take an optional giftNote. quote() returns it trimmed, or leaves it out when blank; notes over 150 characters or with a line break or control character are refused with an error naming the rule. The CLI prints `Gift note: "..."` after the total. Tests cover a normal, blank, 150- and 151-character note and a line break; npm test passes.
+judge:
+  - verdict: pass
+    criteria:
+      - { met: true, evidence: "giftNote() in src/cart.ts trims the note and quote() spreads it in only when it is not blank." }
+      - { met: true, evidence: "giftNote() throws for more than GIFT_NOTE_MAX (150) characters and for any character in U+0000-U+001F or U+007F, each with its own message." }
+      - { met: true, evidence: "src/cli.ts writes the note after the rows only when q.giftNote is set." }
+      - { met: true, evidence: "test/cart.test.ts covers a normal note, blank and missing notes, 150 and 151 characters, and a line break." }
+      - { met: true, evidence: "CHANGELOG.md has a line under Unreleased." }
+    summary: Clean and well-scoped. The error messages say what to fix, which matters because they will reach the storefront.

@@ -1,0 +1,52 @@
+attempts:
+  - steps:
+      - { tool: Read, file_path: src/cart.ts }
+      - { tool: Read, file_path: README.md }
+      - tool: Edit
+        file_path: src/cart.ts
+        old_string: "export const FLAT_SHIPPING_CENTS: Cents = 695;"
+        new_string: |2-
+          export const FLAT_SHIPPING_CENTS: Cents = 695;
+          export const FREE_SHIPPING_THRESHOLD_CENTS: Cents = 5000;
+      - tool: Edit
+        file_path: src/cart.ts
+        old_string: |2-
+          export function shipping(cart: Cart): Cents {
+            if (cart.subscription) return 0;
+            return FLAT_SHIPPING_CENTS;
+          }
+        new_string: |2-
+          // The threshold applies to what the customer pays for the goods: the subtotal after the discount.
+          export function shipping(cart: Cart, discountedCents: Cents): Cents {
+            if (cart.subscription) return 0;
+            if (discountedCents >= FREE_SHIPPING_THRESHOLD_CENTS) return 0;
+            return FLAT_SHIPPING_CENTS;
+          }
+      - tool: Edit
+        file_path: src/cart.ts
+        old_string: "  const shippingCents = shipping(cart);"
+        new_string: "  const shippingCents = shipping(cart, subtotalCents - discountCents);"
+      - tool: Edit
+        file_path: test/cart.test.ts
+        old_string: 'test("subscriptions ship free", () => {'
+        new_string: |2-
+          test("orders of exactly $50.00 ship free, one cent under pays", () => {
+            assert.equal(quote({ lines: [{ sku: "HW-BOX-050", qty: 1 }] }).shippingCents, 0);
+            assert.equal(quote({ lines: [{ sku: "HW-ESP-340", qty: 2 }] }).shippingCents, FLAT_SHIPPING_CENTS);
+          });
+
+          test("the threshold applies after the discount code", () => {
+            assert.equal(quote({ lines: [{ sku: "HW-BOX-050", qty: 1 }], discountCode: "WELCOME10" }).shippingCents, FLAT_SHIPPING_CENTS);
+          });
+
+          test("subscriptions ship free", () => {
+      - tool: Edit
+        file_path: README.md
+        old_string: "Flat $6.95 per order. Subscriptions ship free."
+        new_string: "Flat $6.95 per order. Orders of $50.00 or more, after the discount code, ship free, and so do subscriptions."
+      - tool: Edit
+        file_path: CHANGELOG.md
+        old_string: "## Unreleased\n"
+        new_string: "## Unreleased\n\n- Orders of $50 or more ship free\n"
+      - { tool: Bash, command: npm test }
+    final: Orders whose subtotal after the discount is $50.00 or more ship free; subscriptions still ship free. README and CHANGELOG updated; npm test passes.

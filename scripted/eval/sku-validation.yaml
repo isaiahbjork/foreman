@@ -1,0 +1,45 @@
+attempts:
+  - steps:
+      - { tool: Read, file_path: README.md }
+      - { tool: Read, file_path: src/catalog.ts }
+      - tool: Edit
+        file_path: src/catalog.ts
+        old_string: |2-
+          export function findProduct(sku: string): Product {
+            const product = CATALOG.find((p) => p.sku === sku);
+        new_string: |2-
+          // HW-, a three-letter product code in capitals, a hyphen, then three or four digits (see README.md).
+          export function validateSku(sku: string): boolean {
+            return /^HW-[A-Z]{3}-\d{3,4}$/.test(sku);
+          }
+
+          export function findProduct(sku: string): Product {
+            if (!validateSku(sku)) throw new Error(`Invalid SKU format: ${sku}`);
+            const product = CATALOG.find((p) => p.sku === sku);
+      - tool: Write
+        file_path: test/catalog.test.ts
+        content: |
+          import { test } from "node:test";
+          import assert from "node:assert/strict";
+          import { findProduct, validateSku } from "../src/catalog.ts";
+
+          test("valid SKUs", () => {
+            for (const sku of ["HW-ESP-340", "HW-COL-1000", "HW-MUG-001"]) assert.equal(validateSku(sku), true, sku);
+          });
+
+          test("malformed SKUs", () => {
+            for (const sku of ["hw-esp-340", "HW-ESP", "HW-ESP-34O", " HW-ESP-340", "HW-ESP-340 ", "HW-ESP-34000"]) {
+              assert.equal(validateSku(sku), false, JSON.stringify(sku));
+            }
+          });
+
+          test("findProduct tells a typo from a missing product", () => {
+            assert.throws(() => findProduct("hw-esp-340"), { message: "Invalid SKU format: hw-esp-340" });
+            assert.throws(() => findProduct("HW-ESP-999"), { message: "Unknown SKU: HW-ESP-999" });
+          });
+      - tool: Edit
+        file_path: CHANGELOG.md
+        old_string: "## Unreleased\n"
+        new_string: "## Unreleased\n\n- A mistyped SKU in a wholesale order is reported as a typo, not as a missing product\n"
+      - { tool: Bash, command: npm test }
+    final: validateSku follows the README format; findProduct says "Invalid SKU format" for typos and "Unknown SKU" for well-formed SKUs not in the catalog. Tests added; npm test passes.

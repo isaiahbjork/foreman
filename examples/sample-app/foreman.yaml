@@ -13,10 +13,8 @@ worker:
 
 judge:
   model: claude-sonnet-5-5
+  effort: medium
   caps: { usd: 0.4, turns: 12, minutes: 5 }
-
-planner:
-  model: claude-sonnet-5-5
 
 policy:
   # Commands a worker may run, as token prefixes. Anything else is refused.
@@ -45,4 +43,6 @@ policy:
     - echo
     - pwd
     - mkdir
-    - true
+  # Hosts that commands run under the Bash sandbox may reach. This app has no
+  # dependencies, so none.
+  network: []

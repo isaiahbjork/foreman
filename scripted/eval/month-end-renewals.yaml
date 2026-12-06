@@ -1,0 +1,36 @@
+# Deliberately wrong: it clamps to the last day of a short month, but each renewal starts
+# from the previous one, so after February it stays on the 28th. The hidden tests catch it.
+attempts:
+  - steps:
+      - { tool: Read, file_path: src/subscriptions.ts }
+      - tool: Edit
+        file_path: src/subscriptions.ts
+        old_string: |2-
+              } else {
+                date.setUTCMonth(date.getUTCMonth() + sub.cadence.every);
+              }
+        new_string: |2-
+              } else {
+                // Clamp to the last day of a shorter month instead of rolling over.
+                const day = date.getUTCDate();
+                date.setUTCDate(1);
+                date.setUTCMonth(date.getUTCMonth() + sub.cadence.every);
+                const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+                date.setUTCDate(Math.min(day, last));
+              }
+      - tool: Edit
+        file_path: test/subscriptions.test.ts
+        old_string: 'test("rejects malformed start dates", () => {'
+        new_string: |2-
+          test("a renewal from the 31st lands on the last day of February", () => {
+            const sub = { id: "s9", sku: "HW-ESP-340", startedOn: "2026-01-31", cadence: { every: 1, unit: "month" as const } };
+            assert.deepEqual(renewals(sub, 1), ["2026-02-28"]);
+          });
+
+          test("rejects malformed start dates", () => {
+      - tool: Edit
+        file_path: CHANGELOG.md
+        old_string: "## Unreleased\n"
+        new_string: "## Unreleased\n\n- Monthly subscriptions that start late in the month renew on the month's last day instead of skipping a month\n"
+      - { tool: Bash, command: npm test }
+    final: Monthly renewals clamp to the last day of a shorter month. Added a test for 2026-01-31; npm test passes.
