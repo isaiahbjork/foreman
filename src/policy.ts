@@ -450,6 +450,9 @@ const GIT_NETWORK = new Set(["clone", "fetch", "pull", "ls-remote", "submodule"]
 
 function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision {
   if (!command.trim()) return refuse("command-not-allowed", "empty command");
+  // Said first, so a heredoc body full of braces isn't reported as a glob.
+  if (/<<-?\s*['"]?[A-Za-z_]/.test(command))
+    return refuse("command-not-allowed", "heredocs are not supported; use the Write tool");
   const parsed = splitCommand(command);
   if (!Array.isArray(parsed)) return refuse(parsed.error, parsed.reason);
 

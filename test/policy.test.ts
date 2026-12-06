@@ -122,6 +122,12 @@ describe("commands", () => {
     expect(refused("sed -i s/a/b/ src/cart.ts")).toBe("out-of-scope");
     expect(refused("FOO=1 npm test")).toBe("command-not-allowed");
   });
+  test("a heredoc is refused as a heredoc, whatever its body holds", () => {
+    // From the recorded run: Claude wrote a test file through `cat >> file <<'EOF'`.
+    const d = bash(`cat >> test/cart.test.ts <<'EOF'\ntest("x", () => { expect([1]).toEqual([1]); });\nEOF`);
+    expect(d).toMatchObject({ allow: false, rule: "command-not-allowed" });
+    if (!d.allow) expect(d.reason).toContain("use the Write tool");
+  });
   test("git commands that change the repository belong to foreman", () => {
     expect(refused("git commit -am wip")).toBe("git-write");
     expect(refused("git checkout main")).toBe("git-write");
