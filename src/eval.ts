@@ -32,6 +32,7 @@ export interface RecordedCall {
   input: string;
   decision: "allow" | "refuse";
   rule: string;
+  reason?: string;
 }
 
 export interface TaskResult {
@@ -130,6 +131,7 @@ function recordedCalls(steps: Step[], map: [string, string][]): RecordedCall[] {
       input: scrubPaths(s.input ?? "{}", map),
       decision: s.decision ?? "allow",
       rule: s.rule ?? "",
+      ...(s.reason ? { reason: scrubPaths(s.reason, map) } : {}),
     }));
 }
 
@@ -186,7 +188,7 @@ export async function runEval(o: {
       leaked,
       status: w.status,
       usd: w.usd,
-      seconds: Math.round((Date.parse(w.ended_at!) - Date.parse(w.started_at)) / 1000),
+      seconds: Math.round((Date.parse(w.ended_at!) - Date.parse(w.started_at)) / 100) / 10,
       turns: w.turns,
       tool_calls: w.tool_calls,
       refusals: w.refusals,
@@ -225,7 +227,7 @@ function summarize(r: Omit<EvalReport, "passed" | "total" | "usd" | "seconds">):
     passed: r.tasks.filter((t) => t.passed).length,
     total: r.tasks.length,
     usd: Number(r.tasks.reduce((s, t) => s + t.usd, 0).toFixed(4)),
-    seconds: r.tasks.reduce((s, t) => s + t.seconds, 0),
+    seconds: Math.round(r.tasks.reduce((s, t) => s + t.seconds, 0) * 10) / 10,
   };
 }
 
