@@ -110,7 +110,10 @@ describe("commands", () => {
     expect(refused("git remote set-url origin x")).toBe("git-push");
   });
   test("a stopped worker can do nothing", () => {
-    const d = decide({ tool: "Read", input: { file_path: join(root, "src/cart.ts") } }, { ...ctx, stopped: () => true });
+    const d = decide(
+      { tool: "Read", input: { file_path: join(root, "src/cart.ts") } },
+      { ...ctx, stopped: () => true },
+    );
     expect(d).toMatchObject({ allow: false, rule: "stopped" });
   });
 });
@@ -124,7 +127,9 @@ describe("the tokenizer", () => {
     ]);
   });
   test("reads fd redirections", () => {
-    expect(splitCommand("npm test 2>&1")).toEqual([{ words: ["npm", "test"], redirects: [{ op: "2>&", target: "1" }] }]);
+    expect(splitCommand("npm test 2>&1")).toEqual([
+      { words: ["npm", "test"], redirects: [{ op: "2>&", target: "1" }] },
+    ]);
   });
   test("prefixes match whole words", () => {
     expect(matchesPrefix(["npm", "test"], "npm test")).toBe(true);
