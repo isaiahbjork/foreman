@@ -1,0 +1,81 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 133d699..06e44e9 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,8 @@
+ 
+ ## Unreleased
+ 
++- CSV export now quotes fields per RFC 4180, so product names with commas or quotes and totals over $999.99 no longer shift columns.
++
+ ## 0.4.0
+ 
+ - CSV export of orders for the bookkeeper.
+diff --git a/src/csv.ts b/src/csv.ts
+index cdfdea7..b959b8c 100644
+--- a/src/csv.ts
++++ b/src/csv.ts
+@@ -6,6 +6,11 @@ export type Order = { id: string; placedOn: string; email: string; lines: Line[]
+ 
+ const HEADER = ["order_id", "placed_on", "email", "sku", "product", "qty", "line_total"];
+ 
++// RFC 4180: quote fields containing a comma, double quote, CR or LF; double inner quotes.
++function field(value: string): string {
++  return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
++}
++
+ export function ordersToCsv(orders: Order[]): string {
+   const rows = [HEADER.join(",")];
+   for (const order of orders) {
+@@ -20,7 +25,9 @@ export function ordersToCsv(orders: Order[]): string {
+           product.name,
+           String(line.qty),
+           formatCents(product.priceCents * line.qty),
+-        ].join(","),
++        ]
++          .map(field)
++          .join(","),
+       );
+     }
+   }
+diff --git a/test/csv.test.ts b/test/csv.test.ts
+index 2fd046b..0ef1faa 100644
+--- a/test/csv.test.ts
++++ b/test/csv.test.ts
+@@ -2,6 +2,36 @@ import { test } from "node:test";
+ import assert from "node:assert/strict";
+ import { ordersToCsv } from "../src/csv.ts";
+ 
++const HEADER = "order_id,placed_on,email,sku,product,qty,line_total\n";
++
++test("quotes product names with commas", () => {
++  const csv = ordersToCsv([
++    { id: "1", placedOn: "2026-11-28", email: "a@example.com", lines: [{ sku: "HW-MUG-001", qty: 1 }] },
++  ]);
++  assert.equal(csv, HEADER + '1,2026-11-28,a@example.com,HW-MUG-001,"Stoneware Mug, Ember",1,$24.00\n');
++});
++
++test("quotes and doubles double quotes in names", () => {
++  const csv = ordersToCsv([
++    { id: "1", placedOn: "2026-11-28", email: "a@example.com", lines: [{ sku: "HW-ETH-250", qty: 1 }] },
++  ]);
++  assert.equal(csv, HEADER + '1,2026-11-28,a@example.com,HW-ETH-250,"Ethiopia Guji, ""Natural""",1,$22.00\n');
++});
++
++test("quotes fields containing a line break", () => {
++  const csv = ordersToCsv([
++    { id: "1", placedOn: "2026-11-28", email: "a\nb@example.com", lines: [{ sku: "HW-HSE-340", qty: 1 }] },
++  ]);
++  assert.equal(csv, HEADER + '1,2026-11-28,"a\nb@example.com",HW-HSE-340,House Blend,1,$16.65\n');
++});
++
++test("quotes totals over $999.99", () => {
++  const csv = ordersToCsv([
++    { id: "1", placedOn: "2026-11-28", email: "a@example.com", lines: [{ sku: "HW-COL-1000", qty: 30 }] },
++  ]);
++  assert.equal(csv, HEADER + '1,2026-11-28,a@example.com,HW-COL-1000,"Colombia Huila, 1 kg",30,"$1,320.00"\n');
++});
++
+ test("one row per order line, with a header", () => {
+   const csv = ordersToCsv([
+     { id: "1001", placedOn: "2026-11-28", email: "ana@example.com", lines: [{ sku: "HW-ESP-340", qty: 2 }] },

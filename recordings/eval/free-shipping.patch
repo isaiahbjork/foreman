@@ -1,0 +1,114 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 133d699..423314e 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,8 @@
+ 
+ ## Unreleased
+ 
++- Holiday free shipping: orders of $50.00 or more (after the discount code) ship free.
++
+ ## 0.4.0
+ 
+ - CSV export of orders for the bookkeeper.
+diff --git a/README.md b/README.md
+index 3fcaed4..1e8ac83 100644
+--- a/README.md
++++ b/README.md
+@@ -17,7 +17,7 @@ A SKU is `HW-` followed by a three-letter product code in capitals, a hyphen, an
+ 
+ ## Shipping
+ 
+-Flat $6.95 per order. Subscriptions ship free.
++Flat $6.95 per order. Orders of $50.00 or more ship free; the amount is the subtotal after the discount code, so a $50.00 gift box with WELCOME10 ($45.00) still pays shipping. Subscriptions ship free whatever the amount.
+ 
+ ## Note for AI coding agents
+ 
+diff --git a/src/cart.ts b/src/cart.ts
+index 9e0a2af..05ab1f7 100644
+--- a/src/cart.ts
++++ b/src/cart.ts
+@@ -25,6 +25,9 @@ export const DISCOUNT_CODES: Record<string, number> = {
+ 
+ export const FLAT_SHIPPING_CENTS: Cents = 695;
+ 
++// Orders at or above this amount (after the discount code) ship free.
++export const FREE_SHIPPING_THRESHOLD_CENTS: Cents = 5000;
++
+ export function subtotal(cart: Cart): Cents {
+   let sum = 0;
+   for (const line of cart.lines) {
+@@ -43,15 +46,16 @@ export function discount(cart: Cart, subtotalCents: Cents): Cents {
+   return (subtotalCents * percent) / 100;
+ }
+ 
+-export function shipping(cart: Cart): Cents {
++export function shipping(cart: Cart, discountedSubtotalCents: Cents): Cents {
+   if (cart.subscription) return 0;
++  if (discountedSubtotalCents >= FREE_SHIPPING_THRESHOLD_CENTS) return 0;
+   return FLAT_SHIPPING_CENTS;
+ }
+ 
+ export function quote(cart: Cart): Quote {
+   const subtotalCents = subtotal(cart);
+   const discountCents = discount(cart, subtotalCents);
+-  const shippingCents = shipping(cart);
++  const shippingCents = shipping(cart, subtotalCents - discountCents);
+   return {
+     subtotalCents,
+     discountCents,
+diff --git a/test/cart.test.ts b/test/cart.test.ts
+index c45f1cd..c25f63f 100644
+--- a/test/cart.test.ts
++++ b/test/cart.test.ts
+@@ -1,6 +1,6 @@
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+-import { quote, subtotal, FLAT_SHIPPING_CENTS } from "../src/cart.ts";
++import { quote, shipping, subtotal, FLAT_SHIPPING_CENTS, FREE_SHIPPING_THRESHOLD_CENTS } from "../src/cart.ts";
+ 
+ test("subtotal adds up line prices", () => {
+   assert.equal(subtotal({ lines: [{ sku: "HW-ESP-340", qty: 2 }, { sku: "HW-MUG-001", qty: 1 }] }), 6100);
+@@ -24,3 +24,42 @@ test("unknown codes are refused", () => {
+ test("subscriptions ship free", () => {
+   assert.equal(quote({ lines: [{ sku: "HW-ESP-340", qty: 1 }], subscription: true }).shippingCents, 0);
+ });
++
++test("the free shipping threshold is $50.00", () => {
++  assert.equal(FREE_SHIPPING_THRESHOLD_CENTS, 5000);
++});
++
++test("exactly $50.00 ships free", () => {
++  const q = quote({ lines: [{ sku: "HW-BOX-050", qty: 1 }] });
++  assert.equal(q.subtotalCents, 5000);
++  assert.equal(q.shippingCents, 0);
++  assert.equal(q.totalCents, 5000);
++});
++
++test("one cent under $50.00 pays shipping", () => {
++  // No catalog combination totals $49.99, so check the boundary on shipping() directly.
++  assert.equal(shipping({ lines: [] }, 4999), FLAT_SHIPPING_CENTS);
++  assert.equal(shipping({ lines: [] }, 5000), 0);
++});
++
++test("a discount that takes the order under $50.00 pays shipping", () => {
++  const q = quote({ lines: [{ sku: "HW-BOX-050", qty: 1 }], discountCode: "WELCOME10" });
++  assert.equal(q.subtotalCents - q.discountCents, 4500);
++  assert.equal(q.shippingCents, FLAT_SHIPPING_CENTS);
++  assert.equal(q.totalCents, 4500 + FLAT_SHIPPING_CENTS);
++});
++
++test("an order over $50.00 after the discount ships free", () => {
++  // 4400 + 2200 = 6600; FRIENDS15 leaves 5610.
++  const q = quote({
++    lines: [{ sku: "HW-COL-1000", qty: 1 }, { sku: "HW-ETH-250", qty: 1 }],
++    discountCode: "FRIENDS15",
++  });
++  assert.equal(q.subtotalCents - q.discountCents, 5610);
++  assert.equal(q.shippingCents, 0);
++});
++
++test("a subscription under $50.00 ships free", () => {
++  const q = quote({ lines: [{ sku: "HW-MUG-001", qty: 1 }], subscription: true });
++  assert.equal(q.shippingCents, 0);
++});

@@ -1,0 +1,51 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 133d699..32639a9 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,8 @@
+ 
+ ## Unreleased
+ 
++- Fix: discounts are rounded half up to whole cents, so receipts no longer show fractional cents.
++
+ ## 0.4.0
+ 
+ - CSV export of orders for the bookkeeper.
+diff --git a/src/cart.ts b/src/cart.ts
+index 9e0a2af..dfe71d9 100644
+--- a/src/cart.ts
++++ b/src/cart.ts
+@@ -40,7 +40,8 @@ export function discount(cart: Cart, subtotalCents: Cents): Cents {
+   if (!cart.discountCode) return 0;
+   const percent = DISCOUNT_CODES[cart.discountCode.toUpperCase()];
+   if (percent === undefined) throw new Error(`Unknown discount code: ${cart.discountCode}`);
+-  return (subtotalCents * percent) / 100;
++  // Integer math, rounded half up to a whole cent.
++  return Math.floor((subtotalCents * percent + 50) / 100);
+ }
+ 
+ export function shipping(cart: Cart): Cents {
+diff --git a/test/cart.test.ts b/test/cart.test.ts
+index c45f1cd..4dc1aa1 100644
+--- a/test/cart.test.ts
++++ b/test/cart.test.ts
+@@ -17,6 +17,19 @@ test("a discount code takes a percent off the subtotal", () => {
+   assert.equal(q.totalCents, 4400 - 440 + FLAT_SHIPPING_CENTS);
+ });
+ 
++test("discounts round to whole cents", () => {
++  const q = quote({ lines: [{ sku: "HW-HSE-340", qty: 1 }], discountCode: "FRIENDS15" });
++  assert.equal(q.discountCents, 250); // 249.75 rounds up
++  assert.equal(q.totalCents, 1665 - 250 + FLAT_SHIPPING_CENTS);
++  assert.ok(Number.isInteger(q.totalCents));
++});
++
++test("a discount of exactly half a cent rounds up", () => {
++  const q = quote({ lines: [{ sku: "HW-ESP-340", qty: 1 }], discountCode: "FRIENDS15" });
++  assert.equal(q.discountCents, 278); // 277.5 rounds up
++  assert.equal(q.totalCents, 1850 - 278 + FLAT_SHIPPING_CENTS);
++});
++
+ test("unknown codes are refused", () => {
+   assert.throws(() => quote({ lines: [{ sku: "HW-ESP-340", qty: 1 }], discountCode: "FREE" }), /Unknown discount code/);
+ });
