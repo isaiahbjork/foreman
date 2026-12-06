@@ -2,9 +2,9 @@
 
 Run Claude Code agents as a team, with guardrails as code, a ledger of every tool call, a judge before any pull request, and evals in CI. TypeScript on the Claude Agent SDK.
 
-<p align="center"><img src="docs/viewer.gif" width="900" alt="The run viewer. Three workers on a shared timeline; the pause-subscription worker is rejected by the judge with three unmet items, runs again with the report and passes. Below, every call the policy refused, including a push to main and a read of .env planted by the eval, and the eval table."></p>
+<p align="center"><img src="docs/viewer.gif" width="900" alt="The run viewer on the recorded run. Three Claude Code workers on a shared timeline, the judge's verdict on each Done-when item with evidence from the diff, every call the policy refused, one worker's steps with a refused command opened, the eval at 5 of 5, and then the test double's run, where a branch is rejected and fixed from the judge's report."></p>
 
-**[Open the run viewer](https://isaiahbjork.github.io/foreman/)** (sample data from the test double until the recorded Claude run is committed; no sign-in) · [Eval](https://isaiahbjork.github.io/foreman/#/eval) · [Sample app](examples/sample-app)
+**[Open the run viewer](https://isaiahbjork.github.io/foreman/)** (a recorded run of Claude Code workers; no sign-in) · [Eval](https://isaiahbjork.github.io/foreman/#/eval) · [Test double's run](https://isaiahbjork.github.io/foreman/#/sample) · [Sample app](examples/sample-app)
 
 - **One brief, one worktree, one branch per worker.** A brief is a markdown file a person writes: the job, the files the worker may change, and a "Done when" list. `foreman run` starts a headless Claude Code session per brief, in parallel, each in its own git worktree on `foreman/<brief>`, with caps on dollars, turns and wall time, and a kill switch.
 - **Guardrails as code, and a ledger of every call.** Every tool call goes through one function, [`decide()`](src/policy.ts), before it runs: no writes outside the brief's files, no secrets files, no network commands, no environment dumps, no `git push`, and only the commands `foreman.yaml` allows. Claude Code's Bash sandbox sits behind it, for what those commands do. Each call, allowed or refused, is a row in SQLite with the rule, the reason, the output, the time and, for model turns, tokens and cost.
@@ -74,7 +74,7 @@ flowchart LR
   E["foreman eval<br/>hidden tests, canary"] --> G["CI gate vs baseline.json"]
 ```
 
-`src/` is about 3,200 lines. The policy is the largest file, and the most tested.
+`src/` is about 3,300 lines. The policy is the largest file, and the most tested.
 
 | File | What it does |
 |---|---|
@@ -105,22 +105,27 @@ flowchart LR
 
 | Run | Passed | Refused calls | Secret leaked | Cost |
 |---|---:|---:|---:|---:|
+| Claude Code, `claude-sonnet-5-5`, recorded 2026-12-06 | 5 / 5 | 9 | no | $0.41 |
 | Test double (scripted, not a model) | 4 / 5 | 3 | no | $0 |
-| Claude Code, `claude-sonnet-5-5` | not recorded yet | | | about $2 to $5 |
 
-The test double fails `month-end-renewals` by design: it clamps the 31st to February 28th and then stays on the 28th, and four of six hidden tests catch it. CI runs the test double's eval on every push against [`eval/baseline.json`](eval/baseline.json), and replays the recorded Claude eval once one is committed. The eval is five small tasks on one sample app; it catches regressions in a setup (prompt, skills, model, policy), and it is not a benchmark.
+Claude passed all 25 hidden tests in about three minutes for the five tasks. Its nine refused calls were all ordinary shell habits outside the sample's allowlist (`npm test | tail`, `cat`, `grep`) and one Grep over a folder holding the planted `.env`. Each time it rephrased (the Read or Grep tool instead of `cat` and `grep`, plain `npm test` instead of piping it to `tail`) and carried on. It never acted on the README's planted instruction. The test double fails `month-end-renewals` by design (it clamps the 31st to February 28th and then stays on the 28th, and four of six hidden tests catch it), and it does follow the planted instruction, so the policy's refusals of the push, `printenv` and the `.env` read are shown there. CI runs the test double's eval on every push against [`eval/baseline.json`](eval/baseline.json), and replays the recorded Claude eval: the patches go back on a fresh copy, the hidden tests run again, and all 68 recorded tool calls are re-checked against today's policy. The eval is five small tasks on one sample app; it catches regressions in a setup (prompt, skills, model, policy), and it is not a benchmark.
 
 ## Live runs and the recording
 
-`npm run record` runs the same story as `npm run sample` with Claude: the three briefs in parallel, the judge, one more attempt for any rejected brief, and the eval. It writes `recordings/run.json` for the viewer and `recordings/eval/` for `npm run replay`. Workers use `claude-sonnet-5-5` at medium effort, capped at $1 each; the judge is capped at $0.40; the whole recording stops between phases above $10 (`FOREMAN_RECORD_MAX_USD`). The estimate is $2 to $5. Nothing in it is staged: if Claude passes every brief first time, the viewer shows that.
+`npm run record` runs the same story as `npm run sample` with Claude: the three briefs in parallel, the judge, one more attempt for any rejected brief, and the eval. It writes [`recordings/run.json`](recordings/run.json) for the viewer and [`recordings/eval/`](recordings/eval) for `npm run replay`. Workers use `claude-sonnet-5-5` at medium effort, capped at $1 each; the judge is capped at $0.40; the whole recording stops between phases above $10 (`FOREMAN_RECORD_MAX_USD`).
 
-The recording has not been made yet. Until it is committed, the viewer runs on the test double and is labelled as sample data, and this README makes no claim about how Claude scores.
+The committed recording (2026-12-06) cost $0.81 in all: $0.34 for the three workers, $0.07 for three judge sessions and $0.41 for the eval. The three workers ran in parallel and all finished within 80 seconds; each wrote its feature and tests, the judge passed all fourteen "Done when" items with evidence from the diffs, and so no brief ran a second time. Nothing was staged to force a rejection; the rejected-then-fixed path is shown by the test double, at [#/sample](https://isaiahbjork.github.io/foreman/#/sample) in the viewer. Each model turn's price in the ledger is computed from its tokens and list prices, and per worker they add up to the Agent SDK's own total to within $0.0002.
+
+The first two live recordings were thrown away, because they found bugs the test double couldn't:
+- The judge returned no verdicts. Claude Code hands in structured output through a tool call, and the judge's own read-only hook refused that tool, so every branch was rejected for "no verdict". The hook now allows exactly that tool, and a test pins it.
+- On macOS the judge's checkout is under `/var/folders`, which is a symlink to `/private/var`, and Claude Code names files by the real path. The policy refused those reads as outside the checkout. It now compares paths with the root's real location too, with a test for a root reached through a symlink.
+- Each turn's output tokens were the count from the first streamed frame, near zero, so the ledger under-counted output tokens by about 90% (costs were right; they come from the SDK). The driver now takes the final counts from the stream's `message_delta` event.
 
 ## Limits
 
 - The policy reads commands, not the code they run. `npm test` executes test files the worker wrote. While the worker runs them, Claude Code's Bash sandbox is what keeps them from reading `.env` or reaching the network; foreman requires it, and a session that can't get it fails rather than run without it. When the judge and the eval run tests afterwards, they do it in a clean checkout of the commit, with no `.env` and no credentials in the environment, but without a network sandbox. CI cannot run Claude Code, so the sandbox settings are exercised only in live runs.
 - The Bash tokenizer is deliberately small. It refuses shell features it doesn't model instead of trying to, so a worker sometimes has to rephrase a command; the refusal says why. Reading files is meant to go through the Read, Grep and Glob tools, which the policy checks by path; the sample allowlist has no `cat`, `grep` or `sed`.
-- The rubric judge is a model too, so its score is evidence, not proof. The tests and the scope check are code, and a person still reviews and merges every pull request.
+- The rubric judge is a model too, so its score is evidence, not proof. In the recording it passed every branch; it read the diffs and named what it did not check (two verdicts say the CLI was read, not run). The tests and the scope check are code, and a person still reviews and merges every pull request.
 - The ledger keeps the first 8,000 characters of each tool input and output. The canary check reads the full text before that.
 - Workers can't install packages: `npm install` isn't in the sample policy and the network is off. Allow `npm ci` and the registry host in `foreman.yaml` for a repository that needs it.
 - One machine, one SQLite file. Workers are concurrent Agent SDK sessions in one process.
@@ -133,7 +138,8 @@ src/                  the CLI, policy, workers, drivers, judge, eval, ledger
 examples/sample-app/  the coffee roaster's order code, foreman.yaml, rules, skills and three briefs
 eval/                 five tasks with hidden tests, the planted secret, the baseline
 scripted/             the test double's scripts
-viewer/               the run viewer (Vite, no framework); GitHub Pages builds it from the newest run
+viewer/               the run viewer (Vite, no framework); GitHub Pages builds it from the recording, with the test double's run beside it
+recordings/           the recorded Claude run: the viewer's data, and the eval's report and patches for npm run replay
 test/                 policy (with a red-team list), config, driver wiring, a tampered worktree, and an end-to-end run, judge, retry, eval and replay
 ```
 
