@@ -47,6 +47,8 @@ export interface Worker {
   cache_write_tokens: number;
   final_message: string | null;
   session_id: string | null;
+  /** The prompt the worker started with: the brief, where it works, and any judge's report. */
+  prompt: string;
 }
 
 export interface Step {
@@ -99,7 +101,8 @@ CREATE TABLE IF NOT EXISTS workers (
   usd REAL NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0, tool_calls INTEGER NOT NULL DEFAULT 0,
   refusals INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0,
   output_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0,
-  cache_write_tokens INTEGER NOT NULL DEFAULT 0, final_message TEXT, session_id TEXT
+  cache_write_tokens INTEGER NOT NULL DEFAULT 0, final_message TEXT, session_id TEXT,
+  prompt TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS steps (
   worker_id TEXT NOT NULL REFERENCES workers(id), seq INTEGER NOT NULL, at TEXT NOT NULL,
@@ -157,7 +160,7 @@ export class Ledger {
   startWorker(
     w: Pick<
       Worker,
-      "run_id" | "name" | "title" | "attempt" | "branch" | "base_sha" | "model" | "skills_version"
+      "run_id" | "name" | "title" | "attempt" | "branch" | "base_sha" | "model" | "skills_version" | "prompt"
     >,
   ): Worker {
     const worker: Worker = {

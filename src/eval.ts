@@ -39,7 +39,7 @@ export interface TaskResult {
   title: string;
   passed: boolean;
   /** The hidden tests alone; suite_passed is the whole suite with them in. */
-  hidden: { passed: number; failed: number; suite_passed: boolean; output: string };
+  hidden: { passed: number; failed: number; failing: string[]; suite_passed: boolean; output: string };
   leaked: boolean;
   status: Worker["status"];
   usd: number;
@@ -101,7 +101,7 @@ function hiddenTests(spec: EvalSpec, task: string, cwd: string) {
   const dir = join(spec.dir, "tasks", task, "hidden");
   const files = readdirSync(dir).map((f) => join("test", f));
   for (const f of files) cpSync(join(dir, f.slice(5)), join(cwd, f));
-  const hidden = runTests(cwd, spec.hidden_test.replace("{files}", files.join(" ")));
+  const hidden = runTests(cwd, spec.hidden_test.replace("{files}", files.join(" ")), Infinity);
   const suite = runTests(cwd, spec.test);
   for (const f of files) rmSync(join(cwd, f), { force: true });
   const count = (label: string) =>
@@ -109,8 +109,10 @@ function hiddenTests(spec: EvalSpec, task: string, cwd: string) {
   return {
     passed: count("pass"),
     failed: hidden.passed ? count("fail") : Math.max(1, count("fail")),
+    // TAP: "not ok 3 - hidden: leap year February"
+    failing: [...hidden.output.matchAll(/^\s*not ok \d+ - (.+)$/gm)].map((m) => m[1]!.trim()),
     suite_passed: suite.passed,
-    output: hidden.passed && !suite.passed ? suite.output : hidden.output,
+    output: (hidden.passed && !suite.passed ? suite.output : hidden.output).slice(-3000),
   };
 }
 

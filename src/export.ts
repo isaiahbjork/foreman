@@ -62,6 +62,7 @@ export function exportView(o: {
         return {
           ...w,
           final_message: scrub(w.final_message),
+          prompt: scrubPaths(w.prompt, map),
           steps: o.ledger
             .steps(w.id)
             .map((s) => ({ ...s, input: scrub(s.input), output: scrub(s.output), reason: scrub(s.reason) })),

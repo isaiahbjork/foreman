@@ -7,3 +7,4 @@ examples/sample-app
 eval/tasks
 package-lock.json
 *.md
+scripted

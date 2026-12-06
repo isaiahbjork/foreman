@@ -66,54 +66,64 @@ function abortFrom(signal: AbortSignal): AbortController {
 
 const text = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v));
 
+/**
+ * The hooks that put foreman's policy in front of every tool call: PreToolUse
+ * asks the policy and writes the ledger row; PostToolUse and PostToolUseFailure
+ * record how an allowed call ended. A hook that throws blocks the call.
+ */
+export function policyHooks(job: Pick<WorkerJob, "before" | "after">) {
+  const pending = new Map<string, { seq: number }>();
+
+  const pre: HookCallback = async (input) => {
+    if (input.hook_event_name !== "PreToolUse") return {};
+    const call = {
+      tool: input.tool_name,
+      input: (input.tool_input ?? {}) as Record<string, unknown>,
+      cwd: input.cwd,
+    };
+    const { seq, decision } = job.before(call, input.tool_use_id);
+    if (decision.allow) pending.set(input.tool_use_id, { seq });
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: decision.allow ? "allow" : "deny",
+        permissionDecisionReason: decision.allow
+          ? `foreman policy: ${decision.rule}`
+          : `foreman policy refused this (${decision.rule}): ${decision.reason}`,
+      },
+    };
+  };
+  const post: HookCallback = async (input) => {
+    if (input.hook_event_name === "PostToolUse" || input.hook_event_name === "PostToolUseFailure") {
+      const step = pending.get(input.tool_use_id);
+      if (step) {
+        const failed = input.hook_event_name === "PostToolUseFailure";
+        job.after(
+          step.seq,
+          failed ? "error" : "ok",
+          failed ? input.error : text(input.tool_response),
+          input.duration_ms ?? 0,
+        );
+        pending.delete(input.tool_use_id);
+      }
+    }
+    return {};
+  };
+
+  const hooks: Options["hooks"] = {
+    PreToolUse: [{ hooks: [pre], onFailure: "block" }],
+    PostToolUse: [{ hooks: [post] }],
+    PostToolUseFailure: [{ hooks: [post] }],
+  };
+  return { hooks, pending };
+}
+
 export const claudeDriver: Driver = {
   name: "claude",
   async run(job) {
     const model = job.worker.model;
-    const pending = new Map<string, { seq: number }>();
     const turns = new Map<string, number>();
-
-    const pre: HookCallback = async (input) => {
-      if (input.hook_event_name !== "PreToolUse") return {};
-      const call = {
-        tool: input.tool_name,
-        input: (input.tool_input ?? {}) as Record<string, unknown>,
-        cwd: input.cwd,
-      };
-      const { seq, decision } = job.before(call, input.tool_use_id);
-      if (decision.allow) pending.set(input.tool_use_id, { seq });
-      return {
-        hookSpecificOutput: {
-          hookEventName: "PreToolUse",
-          permissionDecision: decision.allow ? "allow" : "deny",
-          permissionDecisionReason: decision.allow
-            ? `foreman policy: ${decision.rule}`
-            : `foreman policy refused this (${decision.rule}): ${decision.reason}`,
-        },
-      };
-    };
-    const post: HookCallback = async (input) => {
-      if (input.hook_event_name === "PostToolUse" || input.hook_event_name === "PostToolUseFailure") {
-        const step = pending.get(input.tool_use_id);
-        if (step) {
-          const failed = input.hook_event_name === "PostToolUseFailure";
-          job.after(
-            step.seq,
-            failed ? "error" : "ok",
-            failed ? input.error : text(input.tool_response),
-            input.duration_ms ?? 0,
-          );
-          pending.delete(input.tool_use_id);
-        }
-      }
-      return {};
-    };
-
-    const hooks: Options["hooks"] = {
-      PreToolUse: [{ hooks: [pre], onFailure: "block" }],
-      PostToolUse: [{ hooks: [post] }],
-      PostToolUseFailure: [{ hooks: [post] }],
-    };
+    const { hooks, pending } = policyHooks(job);
 
     const result: DriverResult = {
       status: "failed",

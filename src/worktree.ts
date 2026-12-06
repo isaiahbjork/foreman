@@ -71,7 +71,9 @@ export function changedFiles(cwd: string, base: string, head = "HEAD"): string[]
 }
 
 export function diff(cwd: string, base: string, head = "HEAD"): string {
-  return git(cwd, ["diff", "--no-color", `${base}...${head}`]);
+  // git() trims its output; a patch needs its final newline to apply.
+  const patch = git(cwd, ["diff", "--no-color", `${base}...${head}`]);
+  return patch ? patch + "\n" : "";
 }
 
 /** Copies a folder into a fresh repository with one commit on `main`. Used by eval and the sample runs. */

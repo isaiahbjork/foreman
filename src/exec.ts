@@ -15,7 +15,13 @@ export function commandEnv(): Record<string, string> {
   return { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: scratchHome };
 }
 
-export function runTests(cwd: string, command: string, minutes = 5): { passed: boolean; output: string } {
+/** Runs a test command in the worktree. The output keeps its last `keep` characters. */
+export function runTests(
+  cwd: string,
+  command: string,
+  keep = 4000,
+  minutes = 5,
+): { passed: boolean; output: string } {
   const r = spawnSync("/bin/sh", ["-c", command], {
     cwd,
     encoding: "utf8",
@@ -23,5 +29,5 @@ export function runTests(cwd: string, command: string, minutes = 5): { passed: b
     env: commandEnv(),
   });
   const output = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
-  return { passed: r.status === 0, output: output.length > 4000 ? `...\n${output.slice(-4000)}` : output };
+  return { passed: r.status === 0, output: output.length > keep ? `...\n${output.slice(-keep)}` : output };
 }

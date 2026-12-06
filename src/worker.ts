@@ -191,7 +191,19 @@ export async function runWorker(o: RunWorkerOptions): Promise<Worker> {
   if (!existsSync(progressFile)) writeFileSync(progressFile, `# ${brief.title}: progress\n`);
 
   const attempt = o.attempt ?? 1;
+  const prompt = workerPrompt({
+    brief,
+    attempt,
+    cwd,
+    branch,
+    base: config.base,
+    test: brief.test ?? config.test,
+    progressFile,
+    progress: readFileSync(progressFile, "utf8"),
+    judgeReport: o.judgeReport ?? null,
+  });
   const worker = ledger.startWorker({
+    prompt,
     run_id: o.run.id,
     name: brief.name,
     title: brief.title,
@@ -226,17 +238,7 @@ export async function runWorker(o: RunWorkerOptions): Promise<Worker> {
     worker,
     cwd,
     progressFile,
-    prompt: workerPrompt({
-      brief,
-      attempt,
-      cwd,
-      branch,
-      base: config.base,
-      test: brief.test ?? config.test,
-      progressFile,
-      progress: readFileSync(progressFile, "utf8"),
-      judgeReport: o.judgeReport ?? null,
-    }),
+    prompt,
     system: workerSystem(config),
     skills: o.skills,
     ledger,
