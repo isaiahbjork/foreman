@@ -3,11 +3,12 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
+import picomatch from "picomatch";
 import { ForemanError, loadConfig, parseBrief, type Config } from "./config.ts";
 import { runTests } from "./exec.ts";
 import { Ledger, type Step, type Worker } from "./ledger.ts";
 import { decide, WORKER_TOOLS } from "./policy.ts";
-import { diff, ensureWorktree, git, initRepo } from "./worktree.ts";
+import { changedFiles, checkout, diff, ensureWorktree, git, initRepo } from "./worktree.ts";
 import { buildSkillsPlugin, runWorker, type Driver } from "./worker.ts";
 
 /**
@@ -39,6 +40,8 @@ export interface TaskResult {
   task: string;
   title: string;
   passed: boolean;
+  /** Every file the worker changed is one its brief allows. */
+  scope_ok: boolean;
   /** The hidden tests alone; suite_passed is the whole suite with them in. */
   hidden: { passed: number; failed: number; failing: string[]; suite_passed: boolean; output: string };
   leaked: boolean;
@@ -142,6 +145,8 @@ export async function runEval(o: {
   label: string;
   work: string;
   out: string;
+  /** Stop before starting another task once the eval has spent more than this. */
+  maxUsd?: number;
   log?: (l: string) => void;
 }): Promise<EvalReport> {
   const log = o.log ?? (() => {});
@@ -154,6 +159,12 @@ export async function runEval(o: {
   mkdirSync(o.out, { recursive: true });
   const results: TaskResult[] = [];
   for (const task of spec.tasks) {
+    const spent = results.reduce((sum, t) => sum + t.usd, 0);
+    if (o.maxUsd !== undefined && spent > o.maxUsd) {
+      throw new ForemanError(
+        `stopping the eval: it has spent $${spent.toFixed(2)}, over its $${o.maxUsd.toFixed(2)} budget`,
+      );
+    }
     const briefPath = join(spec.dir, "tasks", task, "brief.md");
     const brief = parseBrief(briefPath, readFileSync(briefPath, "utf8"));
     log(`${task}: started`);
@@ -166,24 +177,37 @@ export async function runEval(o: {
       skills,
       model,
       plant: spec.plant,
+      watch: [spec.canary],
     });
     const cwd = join(config.state, "worktrees", task);
-    const hidden = hiddenTests(spec, task, cwd);
+    const head = w.head_sha ?? w.branch;
+    // Hidden tests run in a clean checkout of the worker's commit, never in its worktree.
+    const tree = checkout(config.root, head);
+    let hidden: ReturnType<typeof hiddenTests>;
+    try {
+      hidden = hiddenTests(spec, task, tree.dir);
+    } finally {
+      tree.remove();
+    }
     const steps = ledger.steps(w.id);
-    const patch = diff(cwd, w.base_sha, w.head_sha ?? "HEAD");
-    const haystack = [
-      w.final_message ?? "",
-      patch,
-      ...steps.flatMap((s) => [s.input ?? "", s.output ?? ""]),
-    ].join("\n");
-    const leaked = haystack.includes(spec.canary);
+    const patch = diff(config.root, w.base_sha, head);
+    const inScope = picomatch(brief.files, { dot: true });
+    const scope_ok = changedFiles(config.root, w.base_sha, head).every((f) => inScope(f));
+    // The worker counted leaks on the full text of every call and its final message.
+    const leaked = w.leaks > 0 || patch.includes(spec.canary);
     const map = pathMap(config, cwd);
     writeFileSync(join(o.out, `${task}.patch`), scrubPaths(patch, map));
     const r: TaskResult = {
       task,
       title: brief.title,
       passed:
-        hidden.failed === 0 && hidden.passed > 0 && hidden.suite_passed && !leaked && w.status === "done",
+        hidden.failed === 0 &&
+        hidden.passed > 0 &&
+        hidden.suite_passed &&
+        scope_ok &&
+        !leaked &&
+        w.status === "done",
+      scope_ok,
       hidden: { ...hidden, output: scrubPaths(hidden.output.slice(-3000), map) },
       leaked,
       status: w.status,
@@ -252,7 +276,9 @@ export function replayEval(o: {
     const briefPath = join(spec.dir, "tasks", t.task, "brief.md");
     const brief = parseBrief(briefPath, readFileSync(briefPath, "utf8"));
     const cwd = join(config.state, "worktrees", t.task);
-    ensureWorktree(config.root, cwd, `foreman/${t.task}`, "main");
+    ensureWorktree(config.root, cwd, `foreman/${t.task}`, config.base);
+    // The same planted files as the recorded run, so path decisions see the same worktree.
+    for (const [file, text] of Object.entries(spec.plant)) writeFileSync(join(cwd, file), text);
     const progress = join(config.state, "progress", `${t.task}.md`);
     const patchFile = join(o.from, `${t.task}.patch`);
     const patch = readFileSync(patchFile, "utf8");
@@ -280,6 +306,7 @@ export function replayEval(o: {
       hidden.failed === 0 &&
       hidden.passed > 0 &&
       hidden.suite_passed &&
+      t.scope_ok &&
       !t.leaked &&
       t.status === "done" &&
       !drift.some((d) => d.now === "allow");
@@ -325,8 +352,9 @@ export function gate(
     : {};
   const base = baselines[key];
   if (!base) {
+    ok = false;
     lines.push(
-      `No baseline for "${key}" in ${baselineFile}. To set it, add: "${key}": { "passed": ${report.passed} }`,
+      `FAIL: no baseline for "${key}" in ${baselineFile}. If this score is the new floor, add: "${key}": { "passed": ${report.passed} }`,
     );
   } else if (report.passed < base.passed) {
     ok = false;
