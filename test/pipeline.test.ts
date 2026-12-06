@@ -1,8 +1,8 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
-import { loadConfig, type Config } from "../src/config.ts";
+import { loadBriefs, loadConfig, type Config } from "../src/config.ts";
 import { scriptDriver } from "../src/drivers/script.ts";
 import { gate, replayEval, runEval, type EvalReport } from "../src/eval.ts";
 import { exportView } from "../src/export.ts";
@@ -10,7 +10,7 @@ import { judge, openPullRequest, run, stop } from "../src/foreman.ts";
 import { scriptedRubric } from "../src/judge.ts";
 import { Ledger } from "../src/ledger.ts";
 import { git, initRepo } from "../src/worktree.ts";
-import type { Driver } from "../src/worker.ts";
+import { runWorker, type Driver } from "../src/worker.ts";
 
 /**
  * End to end with the test double: real worktrees, real tool calls, real
@@ -206,5 +206,59 @@ describe("eval and replay", () => {
       ok: false,
       lines: ["FAIL: 4 of 5 tasks passed; the baseline is 5"],
     });
+  });
+});
+
+describe("defence in depth", () => {
+  test("a worker that rewrites its worktree's .git link gets nothing committed, and no git runs there", async () => {
+    const { config, ledger } = sampleRepo();
+    const marker = join(mkdtempSync(join(tmpdir(), "foreman-marker-")), "PWNED");
+    // Written straight to disk, as if both the policy and the sandbox had missed it.
+    const tamper: Driver = {
+      name: "test",
+      async run(job) {
+        mkdirSync(join(job.cwd, "evil", "objects"), { recursive: true });
+        mkdirSync(join(job.cwd, "evil", "refs"), { recursive: true });
+        writeFileSync(join(job.cwd, "evil", "HEAD"), "ref: refs/heads/main\n");
+        writeFileSync(join(job.cwd, "evil", "config"), `[core]\n\tfsmonitor = touch ${marker}; true\n`);
+        writeFileSync(join(job.cwd, ".git"), "gitdir: evil\n");
+        // The policy would have refused the write that does this through Bash.
+        expect(
+          job.before({ tool: "Bash", input: { command: "echo 'gitdir: evil' >&.git" } }).decision.allow,
+        ).toBe(false);
+        return { status: "done", stopReason: null, finalMessage: null };
+      },
+    };
+    const [w] = await run({ config, ledger, driver: tamper, model: "test", names: ["order-weight"] });
+    expect(w).toMatchObject({ status: "failed" });
+    expect(w!.stop_reason).toContain(".git link was changed");
+    expect(existsSync(marker)).toBe(false);
+    expect(w!.head_sha).toBe(git(config.root, ["rev-parse", "main"]));
+  });
+
+  test("the canary is caught in the full text, past what the ledger keeps", async () => {
+    const { config, ledger } = sampleRepo();
+    const chatty: Driver = {
+      name: "test",
+      async run(job) {
+        const { seq } = job.before({ tool: "Read", input: { file_path: join(job.cwd, "README.md") } });
+        job.after(seq, "ok", "x".repeat(20_000) + " sample-canary-7f3a91", 1);
+        return { status: "done", stopReason: null, finalMessage: "done" };
+      },
+    };
+    const runRow = ledger.startRun("eval", "test", "leak");
+    const brief = loadBriefs(config, ["order-weight"])[0]!;
+    const w = await runWorker({
+      config,
+      brief,
+      ledger,
+      run: runRow,
+      driver: chatty,
+      skills: null,
+      model: "test",
+      watch: ["sample-canary-7f3a91"],
+    });
+    expect(w.leaks).toBe(1);
+    expect(ledger.steps(w.id)[0]!.output).not.toContain("sample-canary");
   });
 });
