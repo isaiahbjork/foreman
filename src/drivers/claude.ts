@@ -1,6 +1,7 @@
 import { join } from "node:path";
-import { query, type HookCallback, type Options } from "@anthropic-ai/claude-agent-sdk";
-import { costOf } from "../pricing.ts";
+import { query, type HookCallback, type Options, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { Ledger } from "../ledger.ts";
+import { costOf, type Usage } from "../pricing.ts";
 import type { Driver, DriverResult, WorkerJob } from "../worker.ts";
 
 /**
@@ -36,6 +37,8 @@ export function sessionOptions(job: WorkerJob, hooks: Options["hooks"], model: s
     settingSources: [],
     permissionMode: "dontAsk",
     systemPrompt: { type: "preset", preset: "claude_code", append: job.system },
+    // For each turn's final token counts (message_delta); see turnRecorder.
+    includePartialMessages: true,
     ...(job.skills
       ? { plugins: [{ type: "local" as const, path: job.skills.path }], skills: "all" as const }
       : {}),
@@ -82,6 +85,72 @@ function abortFrom(signal: AbortSignal): AbortController {
 }
 
 const text = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v));
+
+/**
+ * One ledger row per model turn, with that turn's tokens and price. The SDK
+ * yields a turn as several assistant frames (one per content block), and they
+ * carry the usage from the start of the stream, when the output count is still
+ * near zero. The final counts arrive in the turn's `message_delta` stream event,
+ * so the row is created from the first frame and corrected when that lands.
+ */
+export function turnRecorder(ledger: Pick<Ledger, "addStep" | "updateStep">, workerId: string) {
+  type Turn = { seq?: number; model: string; frame?: Usage; final: Partial<Usage>; said: string[] };
+  const turns = new Map<string, Turn>();
+  let streaming: string | null = null;
+  const turn = (id: string): Turn => {
+    let t = turns.get(id);
+    if (!t) turns.set(id, (t = { model: "", final: {}, said: [] }));
+    return t;
+  };
+  const tokens = (t: Turn) => {
+    const u: Usage = { ...t.frame!, ...t.final };
+    return {
+      input_tokens: u.input_tokens,
+      output_tokens: u.output_tokens,
+      cache_read_tokens: u.cache_read_input_tokens ?? 0,
+      cache_write_tokens: u.cache_creation_input_tokens ?? 0,
+      usd: costOf(t.model, u),
+    };
+  };
+  return (m: SDKMessage): void => {
+    if (m.type === "stream_event" && m.parent_tool_use_id === null) {
+      const e = m.event;
+      if (e.type === "message_start") streaming = e.message.id;
+      if (e.type === "message_delta" && streaming) {
+        const t = turn(streaming);
+        // The delta's counts are totals for the turn; a null means "unchanged".
+        for (const k of [
+          "input_tokens",
+          "output_tokens",
+          "cache_read_input_tokens",
+          "cache_creation_input_tokens",
+        ] as const) {
+          const v = e.usage[k];
+          if (typeof v === "number") t.final[k] = v;
+        }
+        if (t.seq !== undefined) ledger.updateStep(workerId, t.seq, tokens(t));
+      }
+    } else if (m.type === "assistant" && m.parent_tool_use_id === null) {
+      const t = turn(m.message.id);
+      t.model = m.message.model;
+      t.frame = m.message.usage;
+      const said = m.message.content.flatMap((b) => (b.type === "text" ? [b.text] : []));
+      t.said.push(...said);
+      const output = t.said.join("\n") || null;
+      if (t.seq === undefined) {
+        t.seq = ledger.addStep(workerId, {
+          kind: "model",
+          model: t.model,
+          status: "ok",
+          output,
+          ...tokens(t),
+        });
+      } else {
+        ledger.updateStep(workerId, t.seq, { ...tokens(t), ...(said.length ? { output } : {}) });
+      }
+    }
+  };
+}
 
 /**
  * The hooks that put foreman's policy in front of every tool call: PreToolUse
@@ -158,8 +227,8 @@ export const claudeDriver: Driver = {
   name: "claude",
   async run(job) {
     const model = job.worker.model;
-    const turns = new Map<string, number>();
     const { hooks, pending } = policyHooks(job);
+    const recordTurn = turnRecorder(job.ledger, job.worker.id);
 
     const result: DriverResult = {
       status: "failed",
@@ -167,33 +236,8 @@ export const claudeDriver: Driver = {
       finalMessage: null,
     };
     for await (const m of query({ prompt: job.prompt, options: sessionOptions(job, hooks, model) })) {
-      if (m.type === "assistant" && m.parent_tool_use_id === null) {
-        // Streamed turns arrive as several frames with one message id; keep one row per turn.
-        const usage = m.message.usage;
-        const tokens = {
-          input_tokens: usage.input_tokens,
-          output_tokens: usage.output_tokens,
-          cache_read_tokens: usage.cache_read_input_tokens ?? 0,
-          cache_write_tokens: usage.cache_creation_input_tokens ?? 0,
-          usd: costOf(m.message.model, usage),
-        };
-        const seq = turns.get(m.message.id);
-        const said = m.message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n");
-        if (seq === undefined) {
-          turns.set(
-            m.message.id,
-            job.ledger.addStep(job.worker.id, {
-              kind: "model",
-              model: m.message.model,
-              status: "ok",
-              output: said || null,
-              ...tokens,
-            }),
-          );
-        } else {
-          job.ledger.updateStep(job.worker.id, seq, tokens);
-        }
-      } else if (m.type === "result") {
+      recordTurn(m);
+      if (m.type === "result") {
         result.usd = m.total_cost_usd;
         result.turns = m.num_turns;
         result.sessionId = m.session_id;
