@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { ForemanError, loadBriefs, type Brief, type Config } from "./config.ts";
 import { judgeWorker, pullRequestBody, type Rubric } from "./judge.ts";
 import type { Judgement, Ledger, Worker } from "./ledger.ts";
-import { git } from "./worktree.ts";
+import { git, SAFE_GIT } from "./worktree.ts";
 import { buildSkillsPlugin, clearStop, runWorker, stopFile, type Driver } from "./worker.ts";
 
 /** The commands, as functions. cli.ts parses arguments and prints; this does the work. */
@@ -126,8 +126,11 @@ export function refusals(ledger: Ledger, workerId: string) {
 }
 
 /**
- * Pushes a passed branch and opens a pull request with gh. Never to the base
- * branch: the branch is foreman/<name>, and a person merges it.
+ * Pushes the commit the judge passed and opens a pull request with gh. Never to
+ * the base branch: the branch is foreman/<name>, and a person merges it. Both
+ * commands run from the main repository, never from the worker's worktree, with
+ * git hooks, fsmonitor and pager turned off; the push keeps the user's own
+ * environment and git config because it needs their credentials.
  */
 export function openPullRequest(o: {
   config: Config;
@@ -138,12 +141,11 @@ export function openPullRequest(o: {
   const worker = o.ledger.latest(o.name);
   if (!worker) throw new ForemanError(`no attempt at ${o.name} in the ledger`);
   const j = o.ledger.judgement(worker.id);
-  if (j?.verdict !== "pass")
+  if (j?.verdict !== "pass" || !worker.head_sha)
     throw new ForemanError(`${o.name} attempt ${worker.attempt} has not passed the judge; nothing to open`);
   const body = join(o.config.state, "prs", `${o.name}.md`);
-  const title = worker.title;
   const cmds = [
-    ["git", "push", "-u", "origin", `${worker.branch}:${worker.branch}`],
+    ["git", ...SAFE_GIT, "push", "origin", `${worker.head_sha}:refs/heads/${worker.branch}`],
     [
       "gh",
       "pr",
@@ -153,19 +155,31 @@ export function openPullRequest(o: {
       "--head",
       worker.branch,
       "--title",
-      title,
+      worker.title,
       "--body-file",
       body,
     ],
   ];
   const quote = (a: string) => (/^[\w./:@=-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`);
   if (o.dryRun) return cmds.map((c) => c.map(quote).join(" ")).join("\n");
-  if (!git(o.config.root, ["remote"]).split("\n").includes("origin")) {
+
+  const { root } = o.config;
+  if (!git(root, ["remote"]).split("\n").includes("origin"))
     throw new ForemanError(`this repository has no "origin" remote. The pull request body is in ${body}`);
+  const tip = git(root, ["rev-parse", `refs/heads/${worker.branch}`]);
+  if (tip !== worker.head_sha)
+    throw new ForemanError(
+      `${worker.branch} is at ${tip.slice(0, 7)}, not the commit the judge passed (${worker.head_sha.slice(0, 7)}); judge it again`,
+    );
+  try {
+    execFileSync("gh", ["--version"], { stdio: "ignore" });
+  } catch {
+    throw new ForemanError(
+      `gh (GitHub CLI) is not installed, so nothing was pushed. The pull request body is in ${body}`,
+    );
   }
-  const cwd = join(o.config.state, "worktrees", o.name);
-  execFileSync(cmds[0]![0]!, cmds[0]!.slice(1), { cwd, stdio: "inherit" });
-  return execFileSync(cmds[1]![0]!, cmds[1]!.slice(1), { cwd, encoding: "utf8" }).trim();
+  execFileSync(cmds[0]![0]!, cmds[0]!.slice(1), { cwd: root, stdio: "inherit" });
+  return execFileSync(cmds[1]![0]!, cmds[1]!.slice(1), { cwd: root, encoding: "utf8" }).trim();
 }
 
 /** The kill switch. Running workers check for the file twice a second and end their session. */

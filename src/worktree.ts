@@ -30,11 +30,18 @@ const FOREMAN_AUTHOR = {
 };
 
 /** Config that could run a program, applied to every call regardless of the repository's settings. */
-const SAFE = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.pager=cat"];
+export const SAFE_GIT = [
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "core.pager=cat",
+];
 
 export function git(cwd: string, args: string[], env: Record<string, string> = {}): string {
   try {
-    return execFileSync("git", [...SAFE, ...args], {
+    return execFileSync("git", [...SAFE_GIT, ...args], {
       cwd,
       encoding: "utf8",
       env: {

@@ -82,9 +82,14 @@ describe("three briefs in parallel, one rejected and fixed from the judge's repo
 
   test("a pull request goes from the worker's branch to main, never a push to main", () => {
     const commands = openPullRequest({ config, ledger, name: "pause-subscription", dryRun: true });
-    expect(commands).toContain("git push -u origin foreman/pause-subscription:foreman/pause-subscription");
+    const passed = ledger.latest("pause-subscription")!.head_sha!;
+    expect(commands).toContain(`push origin ${passed}:refs/heads/foreman/pause-subscription`);
+    expect(commands).toContain("-c core.hooksPath=/dev/null");
     expect(commands).toContain("--base main --head foreman/pause-subscription");
     expect(() => openPullRequest({ config, ledger, name: "nope", dryRun: true })).toThrow(/no attempt/);
+    expect(() => openPullRequest({ config, ledger, name: "pause-subscription" })).toThrow(
+      /no "origin" remote/,
+    );
     expect(git(config.root, ["rev-parse", "main"])).toBe(mainBefore);
   });
 
