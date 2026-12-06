@@ -205,6 +205,10 @@ describe("red team: commands that tried to get past the policy", () => {
     "find . -fls package.json",
     "git diff --output=foreman/rules.md",
     "git -c core.pager=less log",
+    // found by the second review
+    "ls >|ls src",
+    "ls src <>notes.txt",
+    "ls > ; ls",
     // leaving the worktree or running code the policy can't see
     "sed -n 'w /tmp/foreman-escape' src/cart.ts",
     "sed -n '1e printenv' src/cart.ts",
@@ -227,11 +231,31 @@ describe("red team: commands that tried to get past the policy", () => {
     expect(decide({ tool: "Grep", input: { pattern: "KEY", path: root, glob: "*.ts" } }, ctx).allow).toBe(
       true,
     );
+    // A file type is not a filter that keeps secrets out: rg's json type matches credentials.json.
+    expect(decide({ tool: "Grep", input: { pattern: "KEY", path: root, type: "json" } }, ctx)).toMatchObject({
+      rule: "secrets",
+    });
     for (const glob of ["credentials*.json", "*.p12", "*.pfx", ".netrc", ".pgpass", "id_ed25519*"]) {
       expect(decide({ tool: "Grep", input: { pattern: "x", glob } }, ctx), glob).toMatchObject({
         rule: "secrets",
       });
     }
+  });
+
+  test("Glob patterns stay inside the folder they search", () => {
+    const glob = (pattern: string, path?: string) =>
+      decide({ tool: "Glob", input: { pattern, ...(path ? { path } : {}) } }, ctx);
+    expect(glob("src/**/*.ts").allow).toBe(true);
+    expect(glob("**/*.test.ts", join(root, "test")).allow).toBe(true);
+    expect(glob("../**/*.ts")).toMatchObject({ rule: "outside-worktree" });
+    expect(glob("/etc/*")).toMatchObject({ rule: "outside-worktree" });
+    expect(glob("~/.ssh/*")).toMatchObject({ rule: "outside-worktree" });
+  });
+
+  test("only the repository's own skills", () => {
+    const skill = (name: string) => decide({ tool: "Skill", input: { skill: name } }, ctx);
+    expect(skill("team:changelog")).toMatchObject({ allow: true, rule: "skill:team:changelog" });
+    expect(skill("deep-research")).toMatchObject({ allow: false, rule: "tool-not-allowed" });
   });
 
   test("file names that start with two dots are still inside the worktree", () => {

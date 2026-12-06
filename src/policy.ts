@@ -4,9 +4,10 @@ import picomatch from "picomatch";
 
 /**
  * Guardrails as code. Every tool call a worker makes is passed through
- * `decide` before it runs. The decision is a pure function of the call and the
- * worker's context, so the same function gates live runs and re-checks
- * recorded ones in CI.
+ * `decide` before it runs. The decision depends on the call, the worker's
+ * context and the files in its worktree (symlinks, and whether a folder holds
+ * a secrets file), nothing else, so the same function gates live runs and
+ * re-checks recorded ones in CI against a copy of the same files.
  */
 
 export type ToolCall = { tool: string; input: Record<string, unknown>; cwd?: string };
@@ -55,6 +56,8 @@ export const WORKER_TOOLS = [
   "Skill",
 ];
 export const READ_ONLY_TOOLS = ["Read", "Glob", "Grep"];
+/** The plugin name foreman gives the repository's skills folder (see buildSkillsPlugin). */
+export const SKILLS_PLUGIN = "team";
 
 const SECRET_NAMES = picomatch(
   [
@@ -139,19 +142,24 @@ export function decide(call: ToolCall, ctx: PolicyContext): Decision {
       const target = str(call.input.file_path) ?? str(call.input.path) ?? cwd;
       const checked = checkPath(target, cwd, ctx);
       if (checked) return checked;
+      if (call.tool === "Glob") {
+        const pattern = checkGlobPattern(str(call.input.pattern) ?? "", target, cwd, ctx);
+        if (pattern) return pattern;
+      }
       // Glob lists names only. Read and Grep return contents, so a pattern
       // that could match a secrets file is refused.
       const glob = call.tool === "Glob" ? undefined : str(call.input.glob);
       if (glob && couldMatchSecret(glob)) return refuse("secrets", `${glob} could match a secrets file`);
       // Grep over a folder reads every file in it. If a secrets file is in there,
       // the search has to be narrowed to file names that can't be one.
-      if (call.tool === "Grep" && !glob && !str(call.input.type)) {
+      // A file type (rg --type) is no protection: the json type matches credentials.json.
+      if (call.tool === "Grep" && !glob) {
         const abs = at(ctx, cwd, target);
         const secret = existsSync(abs) && statSync(abs).isDirectory() ? secretUnder(abs) : null;
         if (secret) {
           return refuse(
             "secrets",
-            `${relOrAbs(ctx.root, secret)} is in this folder; give Grep a glob (such as *.ts) or a type`,
+            `${relOrAbs(ctx.root, secret)} is in this folder; give Grep a glob (such as *.ts)`,
           );
         }
       }
@@ -166,6 +174,13 @@ export function decide(call: ToolCall, ctx: PolicyContext): Decision {
     }
     case "Bash":
       return decideBash(str(call.input.command) ?? "", cwd, ctx);
+    case "Skill": {
+      // Only the repository's own skills, which foreman packages as the "team" plugin.
+      const name = str(call.input.skill) ?? str(call.input.command) ?? "";
+      return name.startsWith(`${SKILLS_PLUGIN}:`)
+        ? allow(`skill:${name}`)
+        : refuse("tool-not-allowed", `${name || "that skill"} is not one of this repository's skills`);
+    }
     default:
       return allow("tool");
   }
@@ -194,6 +209,15 @@ function at(ctx: PolicyContext, base: string, p: string): string {
   if (isInside(ctx.root, abs) || !existsSync(ctx.root)) return abs;
   const real = realpathSync(ctx.root);
   return real !== ctx.root && isInside(real, abs) ? join(ctx.root, relative(real, abs)) : abs;
+}
+
+/** A Glob pattern lists names, so it may not climb out of the folder it searches. */
+function checkGlobPattern(pattern: string, base: string, cwd: string, ctx: PolicyContext): Decision | null {
+  if (pattern.startsWith("~") || pattern.split(/[\\/]/).includes(".."))
+    return refuse("outside-worktree", `${pattern} reaches outside the worktree`);
+  // The part before the first wildcard is a plain path; it has to stay inside.
+  const fixed = pattern.slice(0, pattern.search(/[*?[{]/) < 0 ? undefined : pattern.search(/[*?[{]/));
+  return fixed ? checkPath(resolve(resolve(cwd, base), fixed), cwd, ctx) : null;
 }
 
 /** Resolves symlinks for the deepest part of the path that exists. */
@@ -269,13 +293,16 @@ export function splitCommand(command: string): Segment[] | { error: RefusalRule;
     word = "";
     inWord = false;
   };
-  const endSegment = () => {
-    if (pendingRedirect && !inWord) pendingRedirect = null;
+  /** False when a redirect is still waiting for its target (`ls > ; ...`). */
+  const endSegment = (): boolean => {
+    if (pendingRedirect && !inWord) return false;
     endWord();
     if (words.length || redirects.length) segments.push({ words, redirects });
     words = [];
     redirects = [];
+    return true;
   };
+  const noTarget = { error: "shell-substitution" as const, reason: "redirection without a target" };
 
   for (let i = 0; i < command.length; i++) {
     const c = command[i]!;
@@ -322,13 +349,13 @@ export function splitCommand(command: string): Segment[] | { error: RefusalRule;
     } else if ((c === "<" || c === ">") && next === "(") {
       return { error: "shell-substitution", reason: "process substitution is not allowed" };
     } else if (c === "&" && next === "&") {
-      endSegment();
+      if (!endSegment()) return noTarget;
       i++;
     } else if (c === "|" && next === "|") {
-      endSegment();
+      if (!endSegment()) return noTarget;
       i++;
     } else if (c === ";" || c === "|" || c === "\n" || c === "&") {
-      endSegment();
+      if (!endSegment()) return noTarget;
     } else if (c === ">" || c === "<") {
       // fd prefix like 2> or 2>&1
       let op = c;
@@ -341,6 +368,9 @@ export function splitCommand(command: string): Segment[] | { error: RefusalRule;
       }
       if (next === ">" || next === "&") {
         op += next;
+        i++;
+      } else if (c === ">" && next === "|") {
+        // >| writes the file even under noclobber: the same as >.
         i++;
       }
       if (op.endsWith("&")) {
@@ -368,9 +398,7 @@ export function splitCommand(command: string): Segment[] | { error: RefusalRule;
       inWord = true;
     }
   }
-  if (pendingRedirect && !inWord)
-    return { error: "shell-substitution", reason: "redirection without a target" };
-  endSegment();
+  if (!endSegment()) return noTarget;
   return segments;
 }
 
@@ -469,7 +497,8 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
       if (r.op.endsWith("&")) continue;
       if (r.op.startsWith("<<"))
         return refuse("command-not-allowed", "heredocs are not supported; use the Write tool");
-      if (r.op.includes("<")) {
+      // <file reads; >file, >>file and <>file (read-write, creates it) write.
+      if (r.op.includes("<") && !r.op.includes(">")) {
         const refused = checkPath(r.target, here, ctx);
         if (refused) return refused;
         continue;
