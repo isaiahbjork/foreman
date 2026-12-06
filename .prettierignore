@@ -1,0 +1,9 @@
+node_modules
+.foreman
+viewer/dist
+viewer/public
+recordings
+examples/sample-app
+eval/tasks
+package-lock.json
+*.md

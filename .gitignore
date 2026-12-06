@@ -1,0 +1,7 @@
+node_modules/
+.foreman/
+.env
+viewer/dist/
+viewer/public/data/
+*.log
+.DS_Store

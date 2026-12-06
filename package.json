@@ -1,0 +1,39 @@
+{
+  "name": "foreman",
+  "version": "0.1.0",
+  "description": "Run Claude Code agents as a team: one brief and one git worktree per worker, guardrails as code, a ledger of every tool call, a judge before any pull request, and evals in CI.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "foreman": "src/cli.ts"
+  },
+  "scripts": {
+    "foreman": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.337",
+    "@anthropic-ai/sdk": "^1.17.0",
+    "better-sqlite3": "^13.2.0",
+    "picomatch": "^4.0.7",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.20.7",
+    "@types/picomatch": "^4.0.3",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "5.9",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
