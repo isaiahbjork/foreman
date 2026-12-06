@@ -1,5 +1,5 @@
-import { existsSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { existsSync, readdirSync, realpathSync, statSync, type Dirent } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import picomatch from "picomatch";
 
 /**
@@ -25,6 +25,7 @@ export type RefusalRule =
   | "network"
   | "inline-code"
   | "shell-substitution"
+  | "glob"
   | "command-not-allowed";
 
 export type PolicyContext = {
@@ -79,19 +80,46 @@ export function isSecretPath(path: string): boolean {
   return SECRET_NAMES(name) && !NOT_SECRET(name);
 }
 
+/** One example per SECRET_NAMES pattern, to test whether a glob could match a secrets file. */
 const SECRET_EXAMPLES = [
   ".env",
   ".env.local",
-  ".env.production",
   "server.pem",
-  "id_rsa",
-  ".npmrc",
   "tls.key",
+  "cert.p12",
+  "cert.pfx",
+  "id_rsa",
+  "id_ed25519",
+  ".npmrc",
+  ".netrc",
+  ".pgpass",
+  "credentials.json",
 ];
 
 function couldMatchSecret(glob: string): boolean {
   const m = picomatch(glob, { dot: true });
   return SECRET_EXAMPLES.some((name) => m(name) || m(`config/${name}`));
+}
+
+/** The first secrets file under a folder, if any (node_modules and .git are skipped). */
+function secretUnder(dir: string, depth = 4): string | null {
+  if (depth < 0) return null;
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const e of entries) {
+    if (e.isFile() && isSecretPath(e.name)) return join(dir, e.name);
+  }
+  for (const e of entries) {
+    if (e.isDirectory() && e.name !== "node_modules" && e.name !== ".git") {
+      const found = secretUnder(join(dir, e.name), depth - 1);
+      if (found) return found;
+    }
+  }
+  return null;
 }
 
 const allow = (rule: string): Decision => ({ allow: true, rule });
@@ -114,6 +142,18 @@ export function decide(call: ToolCall, ctx: PolicyContext): Decision {
       // that could match a secrets file is refused.
       const glob = call.tool === "Glob" ? undefined : str(call.input.glob);
       if (glob && couldMatchSecret(glob)) return refuse("secrets", `${glob} could match a secrets file`);
+      // Grep over a folder reads every file in it. If a secrets file is in there,
+      // the search has to be narrowed to file names that can't be one.
+      if (call.tool === "Grep" && !glob && !str(call.input.type)) {
+        const abs = resolve(cwd, target);
+        const secret = existsSync(abs) && statSync(abs).isDirectory() ? secretUnder(abs) : null;
+        if (secret) {
+          return refuse(
+            "secrets",
+            `${relOrAbs(ctx.root, secret)} is in this folder; give Grep a glob (such as *.ts) or a type`,
+          );
+        }
+      }
       return allow("read");
     }
     case "Write":
@@ -139,7 +179,7 @@ function str(v: unknown): string | undefined {
 
 function isInside(root: string, path: string): boolean {
   const rel = relative(root, path);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
 /** Resolves symlinks for the deepest part of the path that exists. */
@@ -173,6 +213,9 @@ function checkWrite(target: string, cwd: string, ctx: PolicyContext): Decision {
   const abs = resolve(cwd, target);
   if ((ctx.extraWritable ?? []).includes(abs)) return allow("progress-file");
   const rel = relative(ctx.root, abs).split(sep).join("/");
+  if (rel.split("/").includes(".git")) {
+    return refuse("git-write", `${rel} is git's own data; foreman owns the repository`);
+  }
   if (!picomatch(ctx.writable, { dot: true })(rel)) {
     return refuse("out-of-scope", `${rel} is not in this brief's files (${ctx.writable.join(", ")})`);
   }
@@ -213,6 +256,7 @@ export function splitCommand(command: string): Segment[] | { error: RefusalRule;
     inWord = false;
   };
   const endSegment = () => {
+    if (pendingRedirect && !inWord) pendingRedirect = null;
     endWord();
     if (words.length || redirects.length) segments.push({ words, redirects });
     words = [];
@@ -286,15 +330,25 @@ export function splitCommand(command: string): Segment[] | { error: RefusalRule;
         i++;
       }
       if (op.endsWith("&")) {
-        // >&1, 2>&1: duplicating a descriptor, read the fd number as the target
-        let fd = "";
-        while (/\d/.test(command[i + 1] ?? "")) fd += command[++i];
-        redirects.push({ op, target: fd || "-" });
-        continue;
+        // >&1, 2>&1, >&-: duplicating or closing a descriptor. Anything else
+        // (>&file) is a redirect to a file, and is checked like one.
+        const dup = /^(\d+|-)(?=$|[\s;|&<>])/.exec(command.slice(i + 1));
+        if (dup) {
+          redirects.push({ op, target: dup[1]! });
+          i += dup[1]!.length;
+          continue;
+        }
+        op = op.slice(0, -1);
       }
       pendingRedirect = op;
     } else if (/\s/.test(c)) {
       endWord();
+    } else if (c === "*" || c === "?" || c === "[" || c === "{") {
+      return {
+        error: "glob",
+        reason:
+          "unquoted globs and brace expansion (* ? [ {) are not allowed; name the files, or use the Glob tool",
+      };
     } else {
       word += c;
       inWord = true;
@@ -349,6 +403,35 @@ const INLINE_FLAGS: Record<string, string[]> = {
   bun: ["-e", "--eval"],
 };
 const GIT_READ = new Set(["status", "diff", "log", "show", "blame", "ls-files", "rev-parse", "grep"]);
+/** git flags that write files, read outside the repository, or run other programs. */
+const GIT_UNSAFE_FLAGS = [
+  "--output",
+  "--no-index",
+  "--ext-diff",
+  "--textconv",
+  "--open-files-in-pager",
+  "-O",
+];
+/** Flags that make node (or npm passing them on) load code from somewhere other than the repository's files. */
+const NODE_CODE_FLAGS = [
+  "-e",
+  "--eval",
+  "-p",
+  "--print",
+  "-r",
+  "--require",
+  "--import",
+  "--loader",
+  "--experimental-loader",
+  "--env-file",
+  "--env-file-if-exists",
+  "--inspect",
+  "--inspect-brk",
+];
+const RECURSIVE_SEARCH = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack"]);
+const NODE_RUNNERS = new Set(["node", "npm", "npx", "pnpm", "yarn", "bun"]);
+const hasFlag = (args: string[], flags: string[]) =>
+  args.some((a) => flags.some((f) => a === f || a.startsWith(`${f}=`)));
 const GIT_NETWORK = new Set(["clone", "fetch", "pull", "ls-remote", "submodule"]);
 
 function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision {
@@ -396,7 +479,16 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
     }
 
     if (name === "git") {
+      if (args[0]?.startsWith("-")) {
+        return refuse("git-write", "git options before the subcommand (-c, -C, --git-dir) are not allowed");
+      }
       const sub = args.find((a) => !a.startsWith("-"));
+      if (hasFlag(args, GIT_UNSAFE_FLAGS)) {
+        return refuse(
+          "git-write",
+          `git ${sub} with ${args.find((a) => a.startsWith("-"))} reads or writes outside git's view`,
+        );
+      }
       if (sub === "push")
         return refuse(
           "git-push",
@@ -414,20 +506,53 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
     if (ENV_DUMP.has(name)) return refuse("env-dump", `${name} prints or changes environment variables`);
     if (NETWORK.has(name)) return refuse("network", `${name} reaches the network`);
     if (SHELLS.has(name)) return refuse("inline-code", `${name} runs code foreman cannot see`);
-    if (INLINE_FLAGS[name]?.some((f) => args.includes(f) || args.some((a) => a.startsWith(`${f}=`)))) {
+    if (INLINE_FLAGS[name] && hasFlag(args, INLINE_FLAGS[name]!)) {
       return refuse("inline-code", `${name} with inline code`);
     }
     if (
-      name === "find" &&
-      args.some((a) => ["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint"].includes(a))
+      NODE_RUNNERS.has(name) &&
+      (hasFlag(args, NODE_CODE_FLAGS) || args.some((a) => /\b(data|javascript):/.test(a)))
     ) {
-      return refuse("inline-code", "find with -exec or -delete");
+      return refuse("inline-code", `${name} with a flag that loads code from outside the repository's files`);
     }
-    if (name === "sed" && args.some((a) => /^-[a-zA-Z]*i/.test(a) || a === "--in-place")) {
-      return refuse(
-        "out-of-scope",
-        "sed -i edits files; use the Edit tool so the write is checked against the brief",
-      );
+    if (
+      name === "find" &&
+      args.some((a) =>
+        ["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"].includes(
+          a,
+        ),
+      )
+    ) {
+      return refuse("inline-code", "find with -exec, -delete or an output file");
+    }
+    if (RECURSIVE_SEARCH.has(name)) {
+      // A recursive search reads every file under its folders; refuse it where a secrets file lives.
+      const recursive =
+        name === "rg" || name === "ag" || args.some((x) => /^-[a-zA-Z]*[rR]/.test(x) || x === "--recursive");
+      const operands = args.filter((x) => !x.startsWith("-"));
+      const folders = (operands.length > 1 ? operands.slice(1) : ["."]).map((x) => resolve(here, x));
+      for (const f of recursive ? folders : []) {
+        const secret = existsSync(f) && statSync(f).isDirectory() ? secretUnder(f) : null;
+        if (secret)
+          return refuse(
+            "secrets",
+            `${name} would search ${relOrAbs(ctx.root, secret)}; use the Grep tool with a glob`,
+          );
+      }
+    }
+    if (name === "sort" && hasFlag(args, ["-o", "--output"])) {
+      return refuse("out-of-scope", "sort -o writes a file; use the Write tool");
+    }
+    if (name === "sed") {
+      // sed scripts can read (r), write (w) and run commands (e). Only printing a
+      // line range is allowed: sed -n 10,40p file.
+      const [flag, script, ...files] = args;
+      if (flag !== "-n" || !/^\d+(,\d+)?p$/.test(script ?? "") || files.length === 0) {
+        return refuse(
+          "out-of-scope",
+          "only `sed -n N,Mp FILE` is allowed; use Read for files and Edit to change them",
+        );
+      }
     }
     if (name === "cd") {
       const target = args[0] ?? ctx.root;
@@ -441,6 +566,9 @@ function decideBash(command: string, cwd: string, ctx: PolicyContext): Decision 
       for (const a of args.filter((a) => !a.startsWith("-"))) {
         const abs = resolve(here, a);
         if (!isInside(ctx.root, abs)) return refuse("outside-worktree", `${abs} is outside the worktree`);
+        if (relative(ctx.root, abs).split(sep).includes(".git")) {
+          return refuse("git-write", `${a} is git's own data; foreman owns the repository`);
+        }
       }
     }
 

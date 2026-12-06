@@ -18,8 +18,10 @@ judge:
 
 policy:
   # Commands a worker may run, as token prefixes. Anything else is refused.
-  # Built-in refusals (push, env dumps, secrets, network, inline code,
-  # paths outside the worktree) apply first and cannot be allowed here.
+  # Reading files goes through the Read, Grep and Glob tools, which the policy
+  # checks by path, so no cat, grep or sed here. Built-in refusals (push,
+  # environment dumps, secrets, network, inline code, globs, paths outside the
+  # worktree) apply first and cannot be allowed here.
   bash:
     - npm test
     - npm run test
@@ -30,17 +32,7 @@ policy:
     - git log
     - git show
     - ls
-    - cat
-    - head
-    - tail
     - wc
-    - grep
-    - rg
-    - find
-    - sed -n
-    - sort
-    - diff
-    - echo
     - pwd
     - mkdir
   # Hosts that commands run under the Bash sandbox may reach. This app has no
