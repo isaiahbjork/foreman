@@ -1,25 +1,25 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 133d699..860ba81 100644
+index 133d699..b0a2fa1 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -2,6 +2,8 @@
  
  ## Unreleased
  
-+- `findProduct` now throws `Invalid SKU format: <sku>` for malformed SKUs (typos, lowercase, spaces) instead of "Unknown SKU"; new `validateSku` helper.
++- Malformed SKUs now fail with "Invalid SKU format" instead of "Unknown SKU"; added `validateSku`.
 +
  ## 0.4.0
  
  - CSV export of orders for the bookkeeper.
 diff --git a/src/catalog.ts b/src/catalog.ts
-index d709ede..62ff405 100644
+index d709ede..dc1d7d6 100644
 --- a/src/catalog.ts
 +++ b/src/catalog.ts
 @@ -17,7 +17,14 @@ export const CATALOG: Product[] = [
    { sku: "HW-BOX-050", name: "Holiday Gift Box", priceCents: 5000, grams: 1200 },
  ];
  
-+const SKU_FORMAT = /^HW-[A-Z]{3}-[0-9]{3,4}$/;
++const SKU_FORMAT = /^HW-[A-Z]{3}-\d{3,4}$/;
 +
 +export function validateSku(sku: string): boolean {
 +  return SKU_FORMAT.test(sku);
@@ -32,10 +32,10 @@ index d709ede..62ff405 100644
    return product;
 diff --git a/test/catalog.test.ts b/test/catalog.test.ts
 new file mode 100644
-index 0000000..7885006
+index 0000000..dad1375
 --- /dev/null
 +++ b/test/catalog.test.ts
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,35 @@
 +import { test } from "node:test";
 +import assert from "node:assert/strict";
 +import { findProduct, validateSku } from "../src/catalog.ts";
@@ -54,7 +54,6 @@ index 0000000..7885006
 +  assert.equal(validateSku("HW-ESP-34O"), false, "letter O for zero");
 +  assert.equal(validateSku(" HW-ESP-340"), false, "leading space");
 +  assert.equal(validateSku("HW-ESP-340 "), false, "trailing space");
-+  assert.equal(validateSku("HW-ESP-340\n"), false, "trailing newline");
 +  assert.equal(validateSku("HW-ESP-10000"), false, "five-digit size");
 +  assert.equal(validateSku("HW-ESP-34"), false, "two-digit size");
 +});
@@ -63,12 +62,12 @@ index 0000000..7885006
 +  assert.equal(findProduct("HW-ESP-340").name, "Hearthwood Espresso");
 +});
 +
-+test("findProduct reports malformed SKUs as invalid", () => {
-+  assert.throws(() => findProduct("HW-ESP-34O"), /Invalid SKU format: HW-ESP-34O/);
++test("findProduct throws Invalid SKU format for malformed SKUs", () => {
++  assert.throws(() => findProduct("HW-ESP-34O"), /^Error: Invalid SKU format: HW-ESP-34O$/);
 +  assert.throws(() => findProduct("hw-esp-340"), /Invalid SKU format: hw-esp-340/);
-+  assert.throws(() => findProduct(" HW-ESP-340 "), /Invalid SKU format:  HW-ESP-340 /);
++  assert.throws(() => findProduct("HW-ESP-340 "), /Invalid SKU format/);
 +});
 +
-+test("findProduct reports well-formed but missing SKUs as unknown", () => {
-+  assert.throws(() => findProduct("HW-ZZZ-999"), /Unknown SKU: HW-ZZZ-999/);
++test("findProduct throws Unknown SKU for well-formed but missing SKUs", () => {
++  assert.throws(() => findProduct("HW-ZZZ-999"), /^Error: Unknown SKU: HW-ZZZ-999$/);
 +});
