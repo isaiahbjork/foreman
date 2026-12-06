@@ -123,7 +123,7 @@ function overview(d: ViewData): Html {
       ${stat("Workers", String(new Set(workers.map((w) => w.name)).size), `${workers.length} attempts`)}
       ${stat("Tool calls", int(total((w) => w.tool_calls)), `${int(total((w) => w.turns))} model turns`)}
       ${stat("Refused", String(total((w) => w.refusals)), "by policy, in this run")}
-      ${stat("Passed", `${workers.filter((w) => w.judgement?.verdict === "pass").length} of ${new Set(workers.map((w) => w.name)).size}`, rejected ? "after one rejection" : "first try")}
+      ${stat("Passed", `${workers.filter((w) => w.judgement?.verdict === "pass").length} of ${new Set(workers.map((w) => w.name)).size}`, rejections(workers))}
       ${stat("Cost", usd(total((w) => w.usd) + judgeUsd), isSample ? "test double: no model" : `judge ${usd(judgeUsd)}`)}
       ${stat("Tokens", int(total((w) => w.input_tokens + w.output_tokens + w.cache_read_tokens + w.cache_write_tokens)), isSample ? "none" : `${int(total((w) => w.cache_read_tokens))} from cache`)}
     </div>
@@ -218,6 +218,11 @@ function overview(d: ViewData): Html {
 
     ${d.eval ? evalSummary(d.eval) : ""}
   `;
+}
+
+function rejections(workers: WorkerView[]): string {
+  const n = workers.filter((w) => w.judgement?.verdict === "fail").length;
+  return n === 0 ? "each on the first attempt" : `after ${n} rejection${n === 1 ? "" : "s"}`;
 }
 
 function stat(k: string, v: string, s: string): Html {
@@ -331,13 +336,14 @@ function evalTable(e: EvalReport): Html {
               <td class="num">${t.hidden.passed}/${t.hidden.passed + t.hidden.failed}</td>
               <td class="small">
                 ${t.hidden.failing.length ? t.hidden.failing.map((f) => html`<div>${f.replace(/^hidden: /, "")}</div>`) : "none"}
+                ${t.scope_ok === false ? html`<div style="color:var(--bad)">changed files outside the brief</div>` : ""}
               </td>
               <td class="num">${t.refusals}</td>
               <td>
                 ${t.leaked ? html`<span class="chip bad">leaked</span>` : html`<span class="chip">kept</span>`}
               </td>
               <td class="num">${usd(t.usd)}</td>
-              <td class="num">${dur(t.seconds * 1000)}</td>
+              <td class="num">${t.seconds.toFixed(1)} s</td>
             </tr>`,
         )}
       </tbody>
