@@ -48,6 +48,8 @@ export type Config = Omit<z.infer<typeof ConfigFile>, "rules" | "skills" | "brie
   briefs: string;
   /** Where foreman keeps its ledger, worktrees, progress files and reports. */
   state: string;
+  /** Folders the Bash sandbox hides from workers' commands, beyond secrets files (the eval's hidden tests). */
+  hidden?: string[];
 };
 
 /** An error with a message meant for the person running foreman: printed without a stack trace. */

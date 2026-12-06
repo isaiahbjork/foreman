@@ -93,7 +93,8 @@ function freshRepo(spec: EvalSpec, work: string): Config {
     filter: (src) => !/[/\\](\.foreman|node_modules|\.git)$/.test(src),
   });
   initRepo(work);
-  return loadConfig(join(work, "foreman.yaml"));
+  // The worker's own `npm test` runs code it wrote; the sandbox keeps the task specs, hidden tests included, out of reach.
+  return { ...loadConfig(join(work, "foreman.yaml")), hidden: [spec.dir] };
 }
 
 /**

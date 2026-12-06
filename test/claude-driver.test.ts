@@ -178,6 +178,12 @@ describe("sandbox, skills and the judge's prompt", () => {
     expect(opts.sandbox?.failIfUnavailable).toBe(true);
     expect(opts.sandbox?.filesystem?.denyRead).toContain(join(cwd, ".env.local"));
     expect(opts.sandbox?.filesystem?.denyWrite).toEqual([join(cwd, ".git")]);
+    const evalOpts = sessionOptions(
+      { ...job, config: { ...job.config, hidden: ["/specs"] } } as unknown as WorkerJob,
+      {},
+      "m",
+    );
+    expect(evalOpts.sandbox?.filesystem?.denyRead).toContain("/specs");
   });
 
   test("shell commands inside a skill go through the policy", async () => {

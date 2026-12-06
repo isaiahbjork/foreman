@@ -77,7 +77,18 @@ export async function judgeWorker(o: {
         usd: 0,
       };
     } else {
-      rubric = await o.rubric.assess({ config, brief, worker, cwd, diff: patch, tests });
+      rubric = await o.rubric
+        .assess({ config, brief, worker, cwd, diff: patch, tests })
+        .catch((err: unknown) => ({
+          // An API error or a crashed session is a rejection with the reason, not a stop for every other brief.
+          criteria: brief.doneWhen.map((criterion) => ({
+            criterion,
+            met: false,
+            evidence: "The judge failed.",
+          })),
+          summary: `The judge session failed: ${(err as Error).message}. Treated as a rejection; run foreman judge again.`,
+          usd: 0,
+        }));
     }
   } finally {
     tree.remove();

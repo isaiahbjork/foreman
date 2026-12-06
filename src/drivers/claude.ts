@@ -52,7 +52,7 @@ export function sessionOptions(job: WorkerJob, hooks: Options["hooks"], model: s
       network: { allowedDomains: config.policy.network },
       filesystem: {
         allowWrite: [cwd, job.progressFile],
-        denyRead: SANDBOX_DENY_READ.map((name) => join(cwd, name)),
+        denyRead: [...SANDBOX_DENY_READ.map((name) => join(cwd, name)), ...(config.hidden ?? [])],
         denyWrite: [join(cwd, ".git")],
       },
       credentials: {
