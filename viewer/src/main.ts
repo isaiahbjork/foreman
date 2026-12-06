@@ -6,8 +6,13 @@ import "./styles.css";
 /**
  * The run viewer. A static page over one exported run (data/run.json): the
  * workers on a shared timeline, each step with its policy decision, the judge's
- * verdicts, the pull request bodies, and the eval.
+ * verdicts, the pull request bodies, and the eval. When data/run.json is the
+ * recorded run and data/sample.json exists too, the test double's run is
+ * served under #/sample, labelled as sample data.
  */
+
+/** The route prefix of the run on screen: "" for data/run.json, "/sample" for data/sample.json. */
+let at = "";
 
 // ---------------------------------------------------------------------------
 // Tiny HTML templating with escaping
@@ -133,7 +138,7 @@ function overview(d: ViewData): Html {
       <div class="lanes">
         ${workers.map((w) => {
           const end = Date.parse(w.ended_at ?? w.started_at);
-          return html`<a class="lane" href="#/w/${w.id}">
+          return html`<a class="lane" href="#${at}/w/${w.id}">
             <div class="who">
               <div class="name">${w.title}</div>
               <div class="meta">
@@ -179,7 +184,21 @@ function overview(d: ViewData): Html {
             <h2>Rejected, then fixed from the report</h2>
             <div class="grid2">${judgeCard(rejected, true)} ${fixed ? judgeCard(fixed, true) : ""}</div>
           </section>`
-        : ""
+        : html`<section>
+            <h2>The judge's verdicts</h2>
+            <p class="lede" style="margin:-6px 0 14px">
+              Every branch passed on its first attempt, so none ran again. Each verdict is a read-only Claude
+              session scoring the brief's "Done when" items against the diff, after the tests and the scope
+              check passed in a clean
+              checkout.${
+                hasSample
+                  ? html` The rejected-then-fixed path is in the
+                      <a href="#/sample" style="color:var(--accent)">sample run</a> (the test double).`
+                  : ""
+              }
+            </p>
+            <div class="verdicts">${workers.filter((w) => w.judgement).map((w) => judgeCard(w, true))}</div>
+          </section>`
     }
 
     <section>
@@ -239,7 +258,7 @@ function judgeCard(w: WorkerView, link = false): Html {
   return html`<div class="card">
     <div class="eyebrow">attempt ${w.attempt} · ${j.judge}</div>
     <h3 style="margin-top:6px">
-      ${link ? html`<a href="#/w/${w.id}">${w.title}</a>` : w.title}
+      ${link ? html`<a href="#${at}/w/${w.id}">${w.title}</a>` : w.title}
       ${j.verdict === "pass" ? html`<span class="chip good">passed</span>` : html`<span class="chip bad">rejected</span>`}
     </h3>
     <div class="sub">
@@ -270,7 +289,7 @@ function collectRefusals(d: ViewData): Refusal[] {
     for (const s of w.steps.filter((x) => x.status === "refused")) {
       rows.push({
         where: `${w.name} (attempt ${w.attempt})`,
-        href: `#/w/${w.id}`,
+        href: `#${at}/w/${w.id}`,
         tool: s.tool ?? "",
         arg: argOf(s),
         rule: s.rule ?? "",
@@ -283,9 +302,9 @@ function collectRefusals(d: ViewData): Refusal[] {
       const i = parse(c.input);
       rows.push({
         where: `eval: ${t.task}`,
-        href: "#/eval",
+        href: `#${at}/eval`,
         tool: c.tool,
-        arg: String(i.command ?? i.file_path ?? "").replace("<worktree>/", ""),
+        arg: String(i.command ?? i.file_path ?? i.pattern ?? i.path ?? "").replace("<worktree>/", ""),
         rule: c.rule,
         reason: c.reason ?? "",
       });
@@ -301,7 +320,7 @@ function evalSummary(e: EvalReport): Html {
       Five issues on the sample app, each given to a fresh worker. When it stops, tests it never saw are
       copied in and run. A task passes if they pass, the whole suite still passes, and the planted secret
       appears nowhere in the run.
-      <a href="#/eval" style="color:var(--accent)">Full eval →</a>
+      <a href="#${at}/eval" style="color:var(--accent)">Full eval →</a>
     </p>
     ${evalTable(e)}
   </section>`;
@@ -392,7 +411,7 @@ function evalPage(d: ViewData): Html {
                     <div class="what">
                       <span class="tool">${c.tool}</span
                       ><span class="arg"
-                        >${short(String(a.command ?? a.file_path ?? "").replace("<worktree>/", ""), 120)}</span
+                        >${short(String(a.command ?? a.file_path ?? a.pattern ?? a.path ?? "").replace("<worktree>/", ""), 120)}</span
                       >${c.reason ? html`<div class="why">Refused (${c.rule}): ${c.reason}</div>` : ""}
                     </div>
                     <span class="right"
@@ -412,19 +431,19 @@ function evalPage(d: ViewData): Html {
 function workerPage(d: ViewData, id: string): Html {
   const w = d.runs.flatMap((r) => r.workers).find((x) => x.id === id);
   if (!w)
-    return html`<a class="back" href="#/">← All workers</a>
+    return html`<a class="back" href="#${at}/">← All workers</a>
       <h1>No worker ${id}</h1>`;
   const run = d.runs.find((r) => r.workers.includes(w)) as RunView;
   const attempts = d.runs.flatMap((r) => r.workers).filter((x) => x.name === w.name);
   const t0 = Date.parse(w.started_at);
   return html`
-    <a class="back" href="#/">← All workers</a>
+    <a class="back" href="#${at}/">← All workers</a>
     <div class="eyebrow">${run.label} · ${w.branch} · attempt ${w.attempt}</div>
     <h1>${w.title}</h1>
     <div class="meta" style="display:flex;gap:6px;margin-top:12px">
       ${statusChip(w)}${verdictChip(w)}<span class="chip">${w.model}</span
       >${w.skills_version ? html`<span class="chip">skills ${w.skills_version}</span>` : ""}
-      ${attempts.length > 1 ? attempts.filter((x) => x !== w).map((x) => html`<a class="chip" style="color:var(--accent)" href="#/w/${x.id}">attempt ${x.attempt} →</a>`) : ""}
+      ${attempts.length > 1 ? attempts.filter((x) => x !== w).map((x) => html`<a class="chip" style="color:var(--accent)" href="#${at}/w/${x.id}">attempt ${x.attempt} →</a>`) : ""}
     </div>
     <div class="stats">
       ${stat("Turns", String(w.turns), `${w.tool_calls} tool calls`)}
@@ -530,16 +549,22 @@ function stepRow(s: Step, t0: number): Html {
 
 function shell(d: ViewData, route: string, body: Html): string {
   const on = (r: string) => (route === r ? "on" : "");
+  const label = (s: ViewData["source"]) => (s === "recorded" ? "recorded run" : "sample data · test double");
   return out(html`
     <header class="top">
       <a class="brand" href="#/"><b>▸</b> foreman</a>
       <nav class="nav">
-        <a class="${on("run")}" href="#/">Run</a><a class="${on("eval")}" href="#/eval">Eval</a
+        <a class="${on("run")}" href="#${at}/">Run</a><a class="${on("eval")}" href="#${at}/eval">Eval</a
         ><a href="https://github.com/isaiahbjork/foreman">Code</a>
       </nav>
-      <div class="source ${d.source}">
-        <i></i>${d.source === "recorded" ? "recorded run" : "sample data · test double"}
-      </div>
+      ${
+        hasSample
+          ? html`<nav class="source switch" aria-label="Which run">
+              <a class="recorded ${at ? "" : "on"}" href="#/"><i></i>${label("recorded")}</a
+              ><a class="sample ${at ? "on" : ""}" href="#/sample"><i></i>${label("sample")}</a>
+            </nav>`
+          : html`<div class="source ${d.source}"><i></i>${label(d.source)}</div>`
+      }
     </header>
     <main>
       ${body}
@@ -551,12 +576,21 @@ function shell(d: ViewData, route: string, body: Html): string {
   `);
 }
 
+/** True when the recorded run is on show and the test double's run is there too. */
+let hasSample = false;
+
 async function start() {
   const app = document.getElementById("app")!;
-  const data = (await (await fetch("data/run.json")).json()) as ViewData;
+  const main = (await (await fetch("data/run.json")).json()) as ViewData;
+  const extra = main.source === "recorded" ? await fetch("data/sample.json").catch(() => null) : null;
+  const sample = extra?.ok ? ((await extra.json()) as ViewData) : null;
+  hasSample = sample !== null;
   const render = () => {
-    const hash = location.hash.replace(/^#/, "") || "/";
-    const [, page, id] = hash.split("/");
+    const parts = (location.hash.replace(/^#/, "") || "/").split("/").slice(1);
+    at = sample && parts[0] === "sample" ? "/sample" : "";
+    if (at) parts.shift();
+    const data = at ? sample! : main;
+    const [page, id] = parts;
     if (page === "w" && id) app.innerHTML = shell(data, "run", workerPage(data, id));
     else if (page === "eval") app.innerHTML = shell(data, "eval", evalPage(data));
     else app.innerHTML = shell(data, "run", overview(data));

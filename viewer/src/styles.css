@@ -139,8 +139,28 @@ pre,
   background: var(--warn);
   vertical-align: 1px;
 }
-.top .source.recorded i {
+.top .source.recorded i,
+.top .switch a.recorded i {
   background: var(--good);
+}
+.top .switch {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.top .switch a {
+  padding: 4px 10px;
+  border-radius: 6px;
+  color: var(--text-3);
+}
+.top .switch a:hover {
+  color: var(--text);
+}
+.top .switch a.on {
+  color: var(--text);
+  background: var(--raised);
 }
 
 main {
@@ -396,6 +416,12 @@ a.lane:hover {
   grid-template-columns: 1fr 1fr;
   gap: 18px;
 }
+.verdicts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
 .card {
   padding: 18px 20px;
   border: 1px solid var(--line);
@@ -641,9 +667,16 @@ pre.doc {
   color: var(--text-3);
 }
 
+@media (max-width: 1100px) {
+  .verdicts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 @media (max-width: 900px) {
   .cols,
-  .grid2 {
+  .grid2,
+  .verdicts {
     grid-template-columns: 1fr;
   }
   .side {

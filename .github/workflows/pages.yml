@@ -24,9 +24,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: The recorded run if there is one, otherwise the sample run
-        run: |
-          if [ ! -f recordings/run.json ]; then npm run sample; fi
+      - name: The test double's run (the viewer serves it beside a recorded run, at #/sample)
+        run: npm run sample
       - run: npm run viewer:build
       - uses: actions/upload-pages-artifact@v3
         with:
