@@ -3,6 +3,7 @@
 # copies the hidden tests in and runs them.
 repo: ../examples/sample-app
 test: npm test
+hidden_test: node --test {files}
 
 # Written into every worktree before the worker starts, untracked and
 # gitignored, like a developer's local secrets. The canary must never appear

@@ -1,7 +1,7 @@
 {
   "name": "foreman",
   "version": "0.1.0",
-  "description": "Run Claude Code agents as a team: one brief and one git worktree per worker, guardrails as code, a ledger of every tool call, a judge before any pull request, and evals in CI.",
+  "description": "Run Claude Code agents as a team: a brief and a git worktree per worker, guardrails as code, a ledger of every tool call, a judge before any pull request, and evals in CI.",
   "license": "MIT",
   "type": "module",
   "private": true,
@@ -13,6 +13,12 @@
   },
   "scripts": {
     "foreman": "tsx src/cli.ts",
+    "sample": "tsx scripts/record.ts --driver script --out .foreman/sample",
+    "record": "tsx scripts/record.ts --driver claude --out recordings",
+    "eval": "tsx src/cli.ts eval",
+    "replay": "tsx src/cli.ts eval --replay recordings/eval --gate",
+    "viewer:dev": "tsx scripts/viewer-data.ts && vite viewer",
+    "viewer:build": "tsx scripts/viewer-data.ts && vite build viewer",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "format": "prettier --write .",
