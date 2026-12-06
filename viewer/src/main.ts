@@ -129,7 +129,7 @@ function overview(d: ViewData): Html {
       ${stat("Tool calls", int(total((w) => w.tool_calls)), `${int(total((w) => w.turns))} model turns`)}
       ${stat("Refused", String(total((w) => w.refusals)), "by policy, in this run")}
       ${stat("Passed", `${workers.filter((w) => w.judgement?.verdict === "pass").length} of ${new Set(workers.map((w) => w.name)).size}`, rejections(workers))}
-      ${stat("Cost", usd(total((w) => w.usd) + judgeUsd), isSample ? "test double: no model" : `judge ${usd(judgeUsd)}`)}
+      ${stat("Cost", usd(total((w) => w.usd) + judgeUsd), isSample ? "test double: no model" : `workers ${usd(total((w) => w.usd))} + judge ${usd(judgeUsd)}`)}
       ${stat("Tokens", int(total((w) => w.input_tokens + w.output_tokens + w.cache_read_tokens + w.cache_write_tokens)), isSample ? "none" : `${int(total((w) => w.cache_read_tokens))} from cache`)}
     </div>
 
@@ -561,7 +561,12 @@ function shell(d: ViewData, route: string, body: Html): string {
         hasSample
           ? html`<nav class="source switch" aria-label="Which run">
               <a class="recorded ${at ? "" : "on"}" href="#/"><i></i>${label("recorded")}</a
-              ><a class="sample ${at ? "on" : ""}" href="#/sample"><i></i>${label("sample")}</a>
+              ><a
+                class="sample ${at ? "on" : ""}"
+                href="#/sample"
+                title="Sample data: the scripted test double, not a model"
+                ><i></i>scripted run</a
+              >
             </nav>`
           : html`<div class="source ${d.source}"><i></i>${label(d.source)}</div>`
       }
